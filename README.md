@@ -114,6 +114,12 @@ Limitations:
 - A command counts as run when the server has executed it. Work which another plugin does later cannot be seen.
 - This is also true for a purchased `/ds currency`. It counts as run before the webstore has answered. The log shows when it fails.
 
+To get a server jar, use `smoke-test/download_server.sh paper 1.21.11 server.jar`.
+
+Every pull request is built with JDK 21 and 25. The plugins from that build then run the smoke test on the oldest and
+newest supported version of each server. The list is in `.github/workflows/ci.yml`. Pushing a tag such as `v2.6.0` runs
+the same checks and then drafts a GitHub release with the four plugins, their SBOMs and checksums.
+
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of
 the plugin, you can download it from our website, or you can view our daily builds on Jenkins.
@@ -133,5 +139,6 @@ perpetual, royalty free irrevocable to use and relicense the code and even sell 
 Any pull requests that are opened must follow the following criteria in order to be considered for merging:
 
 - The code will be analysed by Sonar. You can install Sonar Lint on IntelliJ. Use it before you submit.
-- Any code added must have >= 90% unit test code coverage or else it will not be considered.
+- Any code added must have >= 90% unit test code coverage or else it will not be considered. The build fails when the
+  branch coverage of a module drops below 80%.
  

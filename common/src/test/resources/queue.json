@@ -1,0 +1,21 @@
+{
+  "webstore": {"type": "ON"},
+  "payments": [
+    {
+      "meta": {"payment_id": "7", "user": "Buyer", "uuid": "28408e37-5b7d-4c6d-b723-b7a845418dcd",
+               "transaction_id": "tx-7", "currency": "EUR", "email": "buyer@example.com"},
+      "commands": [
+        {"id": 1, "command": "all {username} {uuid} {transactionId} {server} {amount} {packageId} {packagePrice} {packageName} {color}",
+         "uuid": "28408e37-5b7d-4c6d-b723-b7a845418dcd", "username": "Buyer", "require_online": false,
+         "server": "lobby", "amount": "2", "package": {"id": 3, "price": "9.99", "name": "VIP"}},
+        {"id": 2, "command": "online-only {username}",
+         "uuid": "28408e37-5b7d-4c6d-b723-b7a845418dcd", "username": "Buyer", "require_online": true,
+         "server": "lobby", "amount": "1", "package": {"id": 3, "price": "9.99", "name": "VIP"}},
+        {"id": 3, "command": "unknown-command",
+         "uuid": "28408e37-5b7d-4c6d-b723-b7a845418dcd", "username": "Buyer", "require_online": false,
+         "server": "lobby", "amount": "1", "package": {"id": 3, "price": "9.99", "name": "VIP"}}
+      ],
+      "variables": [{"identifier": "color", "choice": "red"}]
+    }
+  ]
+}

@@ -50,6 +50,7 @@ import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -206,6 +207,48 @@ public class DonationStorePluginThreadTest {
         assertTrue(answers.get(0), answers.get(0).endsWith("That did not work. The server log has the details."));
         assertTrue(log.toString(), log.stream().anyMatch(line ->
                 line.startsWith("'/ds balance' from Buyer failed") && line.contains("details for the server owner")));
+    }
+
+    @Test
+    public void playerCannotConnectOrUseTheWebstoreWithoutPermissionTest() throws Exception {
+        plugin.onEnable();
+        Player player = player();
+        ds(player, "balance");
+        ds(player, "connect", SECRET, url);
+        assertTrue(answers.get(0), answers.get(0).contains("has not yet been setup"));
+        assertTrue(answers.get(1), answers.get(1).contains("only be executed from the console"));
+
+        ds(sender(ConsoleCommandSender.class, "CONSOLE"), "connect", SECRET, url);
+        tickUntil(() -> plugin.getSettings().isConnected());
+        requests.clear();
+        answers.clear();
+        doReturn(false).when(player).hasPermission("donationstore.balance");
+        ds(player, "balance");
+        tickUntil(() -> !answers.isEmpty());
+
+        assertTrue(answers.get(0), answers.get(0).contains("don't have permission"));
+        assertTrue(requests.toString(), requests.isEmpty());
+    }
+
+    @Test
+    public void subcommandsAreSuggestedAndThePluginVersionIsShownTest() {
+        plugin.onEnable();
+        Player player = player();
+
+        assertEquals(Collections.singletonList("balance"), plugin.onTabComplete(player, null, "ds", new String[]{"b"}));
+        // The server suggests the names of online players for null
+        assertNull(plugin.onTabComplete(player, null, "ds", new String[]{"give", ""}));
+        ds(player);
+        assertTrue(answers.toString(), answers.stream().anyMatch(line -> line.contains("Version 1.2.3")));
+    }
+
+    @Test
+    public void nothingIsPolledBeforeThePluginIsConnectedTest() {
+        plugin.onEnable();
+        poll.run();
+
+        assertTrue(log.toString(), log.contains("Use /ds connect"));
+        assertTrue(requests.toString(), requests.isEmpty());
     }
 
     @Test
