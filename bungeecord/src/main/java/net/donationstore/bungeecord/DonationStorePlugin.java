@@ -2,7 +2,6 @@ package net.donationstore.bungeecord;
 
 import net.donationstore.bungeecord.commands.DonationStoreCommand;
 import net.donationstore.bungeecord.config.FileConfiguration;
-import net.donationstore.bungeecord.logging.Log;
 import net.donationstore.bungeecord.queue.QueueTask;
 import net.donationstore.exception.ClientException;
 import net.donationstore.logging.Logging;
@@ -25,7 +24,7 @@ public class DonationStorePlugin extends Plugin {
 
         queueTask = new QueueTask();
 
-        Log.toConsole(String.format(Logging.enableLog(), "2.3", "BungeeCord"));
+        getLogger().info(String.format(Logging.enableLog(), getDescription().getVersion(), "BungeeCord"));
 
         try {
             configuration = ConfigurationProvider.getProvider(YamlConfiguration.class).load(FileConfiguration.loadResource(plugin, "config.yml"));
@@ -44,6 +43,6 @@ public class DonationStorePlugin extends Plugin {
 
     @Override
     public void onDisable() {
-        Log.toConsole("Stopping plugin, bye bye!");
+        getLogger().info("Stopping plugin, bye bye!");
     }
 }

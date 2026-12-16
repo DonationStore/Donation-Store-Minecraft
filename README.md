@@ -14,7 +14,7 @@ most of the functionality that is common across all the above plugins is in the 
 | Plugin     | Tested with                                             | Java needed by the plugin |
 |------------|---------------------------------------------------------|---------------------------|
 | Bukkit     | Paper 1.8.8, 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.11, 26.4 | 8                      |
-| BungeeCord | BungeeCord (current build), Waterfall 1.21              | 8                         |
+| BungeeCord | BungeeCord (current build), Waterfall 1.21 (both need Java 17) | 8                         |
 | Velocity   | Velocity 3.5.1 and 4.4.1                                | 17                        |
 | Sponge     | SpongeVanilla 1.20.6, 1.21.1, 1.21.4, 1.21.10, 1.21.11  | 21                        |
 
