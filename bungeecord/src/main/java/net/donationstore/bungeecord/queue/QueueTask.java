@@ -9,7 +9,6 @@ import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.config.Configuration;
 
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class QueueTask {
@@ -19,7 +18,10 @@ public class QueueTask {
         Logger logger = plugin.getLogger();
         // A proxy has no main thread
         QueueRunner queueRunner = new QueueRunner(Runnable::run,
-                (command, offlineMode) -> execute(proxy, logger, command, offlineMode), logger::warning);
+                (command, offlineMode) -> isOnline(proxy, command, offlineMode),
+                command -> dispatch(proxy, command),
+                plugin.getDataFolder().toPath(),
+                logger::log);
 
         proxy.getScheduler().schedule(plugin, () -> {
             if (configuration.getString("secret_key").isEmpty() || configuration.getString("webstore_api_location").isEmpty()) {
@@ -31,22 +33,13 @@ public class QueueTask {
         }, 1, configuration.getInt("queue_delay"), TimeUnit.SECONDS);
     }
 
-    static boolean execute(ProxyServer proxy, Logger logger, PurchasedCommand command, boolean offlineMode) {
-        if (command.requireOnline && getPlayer(proxy, command, offlineMode) == null) {
-            return false;
-        }
+    static boolean isOnline(ProxyServer proxy, PurchasedCommand command, boolean offlineMode) {
+        return getPlayer(proxy, command, offlineMode) != null;
+    }
 
-        try {
-            // BungeeCord logs an exception thrown by the command itself, and reports the command as handled
-            if (!proxy.getPluginManager().dispatchCommand(proxy.getConsole(), command.command)) {
-                logger.warning(String.format("Purchased command %d '%s' does not exist on this server. It will be tried again.", command.id, command.command));
-                return false;
-            }
-        } catch (Error error) {
-            // BungeeCord does not catch these. The command did start, so it must not be run again.
-            logger.log(Level.SEVERE, String.format("Purchased command %d '%s' failed", command.id, command.command), error);
-        }
-        return true;
+    static boolean dispatch(ProxyServer proxy, PurchasedCommand command) {
+        // BungeeCord logs an exception thrown by the command itself, and reports the command as handled
+        return proxy.getPluginManager().dispatchCommand(proxy.getConsole(), command.command);
     }
 
     private static ProxiedPlayer getPlayer(ProxyServer proxy, PurchasedCommand command, boolean offlineMode) {

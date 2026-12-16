@@ -25,6 +25,8 @@ public class DonationStorePlugin {
 
     private final PluginContainer pluginContainer;
 
+    private final Path configurationDir;
+
     private final FileConfiguration fileConfiguration;
     private final String version;
     private QueueTask queueTask;
@@ -32,6 +34,7 @@ public class DonationStorePlugin {
     @Inject
     public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
         this.pluginContainer = pluginContainer;
+        this.configurationDir = configurationDir;
         this.fileConfiguration = new FileConfiguration(configurationDir);
         this.version = pluginContainer.metadata().version().toString();
 
@@ -52,7 +55,7 @@ public class DonationStorePlugin {
     public void onServerStart(StartedEngineEvent<Server> event) {
         Log.toConsole(String.format(Logging.enableLog(), version, "Sponge"));
 
-        queueTask = new QueueTask(fileConfiguration, pluginContainer);
+        queueTask = new QueueTask(fileConfiguration, pluginContainer, configurationDir);
         queueTask.start();
     }
 

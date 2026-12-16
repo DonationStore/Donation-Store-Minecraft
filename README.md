@@ -63,7 +63,8 @@ To change the version, edit `revision` and `project.build.outputTimestamp` in th
 descriptors and messages all use `revision`.
 
 To check a plugin on a real server, download a server jar and run the smoke test. It starts the server with the plugin,
-connects it to a fake webstore, and checks that a purchased command runs exactly once. It needs Python 3.9 or later.
+connects it to a fake webstore, and checks that a purchased command runs exactly once, also when the server is killed
+before the webstore knows about it. It needs Python 3.9 or later.
 
     python3 smoke-test/smoke_test.py bukkit --server paper-1.21.11.jar \
         --plugin bukkit/target/donation-store-bukkit-<version>.jar --accept-eula
@@ -80,7 +81,36 @@ A purchased command is checked before it runs. It is rejected when:
 
 Only the values the command uses are checked. The console shows the id of the command and the reason, without the purchase
 data. The command stays in the webstore queue, and runs on the first poll after it is fixed in the webstore. Other commands
-are not held up. A command whose player is offline, or which does not exist on the server, is tried again on every poll.
+are not held up.
+
+#### How purchased commands are run
+The plugin asks the webstore for its pending commands, runs them, and then confirms the ones which ran. It keeps the state
+of each pending command in `purchase-queue.json`, in the folder of its configuration file. Do not delete or edit that file
+while the server is running, and do not delete it while commands are pending, or they can run twice.
+
+| What happened to the command                         | State in the file | What the plugin does                                  |
+|------------------------------------------------------|-------------------|-------------------------------------------------------|
+| It was fetched, was rejected, or waits for its player | none              | Tries again on every poll                             |
+| It is about to run                                   | `DISPATCHING`     | Runs it. After a crash it is not known if it ran, so it does not run again |
+| It ran                                               | `SUCCEEDED`       | Confirms it to the webstore on every poll until that works |
+| The server does not know it                          | `RETRY`           | Tries 12 times. It waits 1 minute, then 2, 4, 8 and so on |
+| It threw an error, or all 12 attempts were used      | `FAILED`          | Does not run it again, and does not confirm it        |
+| The webstore confirmed it, or stopped listing it     | removed           | Nothing. If the webstore lists it again, it runs again |
+
+So a command runs at most once for each time the webstore sends it. Commands are tried in the order of the webstore. A
+command which waits or fails does not hold up the ones after it.
+
+The server log has a line with the command ID, the payment ID, the attempt and the ID of the poll for every command which
+ran or failed. A command which is `FAILED`, or which was interrupted by a crash, stays pending in the webstore and is
+reported again after each restart. To solve it, cancel the command in the webstore if the player did get the purchase. To
+run it again, cancel it, wait until the plugin has polled, and then reinstate it.
+
+Limitations:
+
+- The webstore API cannot reserve a command for one server. Two running servers with the same secret key both run it.
+- The file is in the folder of the plugin. Restoring an old backup of it can run or hold back commands which were pending.
+- BungeeCord does not tell plugins that a command threw an error. Such a command counts as run. The error is in the log.
+- A command counts as run when the server has executed it. Work which another plugin does later cannot be seen.
 
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of

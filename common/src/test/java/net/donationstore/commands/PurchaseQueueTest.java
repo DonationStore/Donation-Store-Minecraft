@@ -3,7 +3,9 @@ package net.donationstore.commands;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -15,9 +17,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.logging.Level;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -27,6 +31,9 @@ public class PurchaseQueueTest {
 
     private static final String UUID = "28408e37-5b7d-4c6d-b723-b7a845418dcd";
     private static final String VALID = command(2, "say valid", "");
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
     private HttpServer webstore;
     private CommandManager commandManager;
@@ -61,7 +68,12 @@ public class PurchaseQueueTest {
     }
 
     private QueueRunner runner() {
-        return new QueueRunner(Runnable::run, (command, offlineMode) -> dispatched.add(command.command), logs::add);
+        return new QueueRunner(Runnable::run, (command, offlineMode) -> true, command -> dispatched.add(command.command),
+                folder.getRoot().toPath(), (level, log) -> {
+            if (level != Level.INFO) {
+                logs.add(log);
+            }
+        });
     }
 
     @After
@@ -192,7 +204,7 @@ public class PurchaseQueueTest {
         poll(rejected);
         poll(rejected);
         assertEquals(1, logs.size());
-        assertEquals("{\"commands\":[]}", acknowledged);
+        assertNull(acknowledged);
 
         poll(queue("{\"type\": \"ON\"}", payment("[]", command(1, "say {username}", ""))));
         assertEquals(Collections.singletonList("say Buyer"), dispatched);

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Boot a real Minecraft server with a Donation Store plugin and check that it works.
 
-The test runs the server twice against a fake webstore API:
+The test runs the server three times against a fake webstore API:
 
 1. Fresh install: no config file. Runs /ds, /ds help and /ds connect from the console.
-2. Restart: the saved connection must be reused, and the purchase queue must run.
+2. Restart: the saved connection must be reused, and the purchase queue must run. The webstore refuses to confirm
+   that the command was run, and then the server is killed.
+3. Restart: the command must be confirmed without running again.
 
 Only the standard library is used. Example:
 
@@ -54,6 +56,7 @@ class FakeWebstore:
         self.requests = []
         self.executed = []
         self.selling = False
+        self.confirming = False
         self.commands = [
             self.command(1, marker_command, False),
             self.command(2, "ds smoke-must-not-run", True),
@@ -93,6 +96,8 @@ class FakeWebstore:
             pending = [c for c in self.commands if self.selling and c["id"] not in self.executed]
             response = {"webstore": {"type": "ON"}, "payments": [
                 {"meta": {"transaction_id": "tx"}, "commands": pending, "variables": []}]}
+        elif path == "commands/execute" and not self.confirming:
+            status, response = 500, {"error": {"message": "Smoke outage"}}
         elif path == "commands/execute":
             self.executed.extend(body["commands"])
             response = {"message": "ok"}
@@ -208,10 +213,23 @@ def main():
         server = Server(args, directory)
         check("server restarts", server.wait_for(platform["ready"], 240))
         check("purchased command runs", server.wait_for(re.escape(marker_text), 60))
-        time.sleep(12)
+        check("failed confirmation is logged", server.wait_for("Smoke outage", 20))
+        time.sleep(6)
         check("purchased command runs once", sum(marker_text in line for line in server.lines) == 1)
+        server.process.kill()
+        server.process.wait()
+        log += server.lines
+
+        store.requests.clear()
+        store.confirming = True
+        server = Server(args, directory)
+        check("server restarts after a crash", server.wait_for(platform["ready"], 240))
+        check("purchased command is confirmed", server.wait_for(r"The webstore confirmed purchased commands \[1\]", 60))
+        time.sleep(12)
+        check("purchased command does not run again", not any(marker_text in line for line in server.lines))
         check("offline player and unknown command are not acknowledged", store.executed == [1])
         check("queue is polled again after the purchase", store.requests[:3] == ["queue", "commands/execute", "queue"])
+        check("nothing is sent when there is nothing to confirm", store.requests.count("commands/execute") == 1)
         check("server stops again", server.stop(platform["stop"]))
         log += server.lines
 

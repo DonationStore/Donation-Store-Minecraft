@@ -6,13 +6,16 @@ import net.donationstore.models.PurchasedCommand;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.config.FileConfiguration.Connection;
 import net.donationstore.sponge.logging.Log;
+import net.kyori.adventure.text.Component;
 import org.spongepowered.api.Sponge;
+import org.spongepowered.api.command.CommandResult;
 import org.spongepowered.api.command.exception.CommandException;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 import org.spongepowered.api.scheduler.ScheduledTask;
 import org.spongepowered.api.scheduler.Task;
 import org.spongepowered.plugin.PluginContainer;
 
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Future;
@@ -28,10 +31,14 @@ public class QueueTask {
     private Future<?> serverThreadWork;
     private boolean stopped;
 
-    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer) {
+    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer, Path configurationDir) {
         this.configuration = configuration;
         this.pluginContainer = pluginContainer;
-        this.queueRunner = new QueueRunner(this::runOnServerThread, this::execute, Log::toConsole);
+        this.queueRunner = new QueueRunner(this::runOnServerThread,
+                (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
+                this::dispatch,
+                configurationDir,
+                (level, log) -> Log.toConsole(log));
     }
 
     public synchronized void start() {
@@ -73,20 +80,14 @@ public class QueueTask {
         work.get();
     }
 
-    private boolean execute(PurchasedCommand command, boolean offlineMode) {
-        if (command.requireOnline && !getPlayer(command, offlineMode).isPresent()) {
-            return false;
-        }
-
+    private boolean dispatch(PurchasedCommand command) throws CommandException {
         if (!Sponge.server().commandManager().commandMapping(command.command.split(" ")[0]).isPresent()) {
-            Log.toConsole(String.format("Purchased command '%s' does not exist on this server. It will be tried again.", command.command));
             return false;
         }
 
-        try {
-            Sponge.server().commandManager().process(Sponge.systemSubject(), command.command);
-        } catch (CommandException exception) {
-            Log.toConsole(String.format("Purchased command '%s' failed: %s", command.command, exception.getMessage()));
+        CommandResult result = Sponge.server().commandManager().process(Sponge.systemSubject(), command.command);
+        if (!result.isSuccess()) {
+            throw new CommandException(result.errorMessage().orElse(Component.text("The command reported a failure")));
         }
         return true;
     }

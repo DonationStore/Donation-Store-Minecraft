@@ -9,11 +9,13 @@ import net.donationstore.models.PurchasedCommand;
 import net.donationstore.velocity.config.FileConfiguration;
 import org.slf4j.Logger;
 
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.logging.Level;
 
 public class QueueTask {
 
@@ -26,11 +28,15 @@ public class QueueTask {
 
     private ScheduledTask task;
 
-    public QueueTask(ProxyServer server, Logger logger) {
+    public QueueTask(ProxyServer server, Logger logger, Path dataDirectory) {
         this.server = server;
         this.logger = logger;
         // A proxy has no main thread
-        this.queueRunner = new QueueRunner(Runnable::run, this::execute, logger::warn);
+        this.queueRunner = new QueueRunner(Runnable::run,
+                (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
+                this::dispatch,
+                dataDirectory,
+                this::log);
     }
 
     public void start(FileConfiguration configuration, Object plugin) {
@@ -39,8 +45,8 @@ public class QueueTask {
     }
 
     /**
-     * Waits for a running poll before the task is cancelled. Cancelling interrupts the poll, and a purchased
-     * command which was run but not acknowledged would run again after a restart.
+     * Waits for a running poll before the task is cancelled. Cancelling interrupts the poll, and it would
+     * not be known after a restart if the purchased command which was running has finished.
      */
     public void stop() {
         if (task == null) {
@@ -50,7 +56,7 @@ public class QueueTask {
         try {
             // Never unlocked, so that no poll can start anymore
             if (!polling.tryLock(STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                logger.warn("The purchase queue is still being processed. Purchased commands may run again after a restart.");
+                logger.warn("The purchase queue is still being processed. A command which is still running will need your attention after the restart.");
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -78,24 +84,24 @@ public class QueueTask {
         }
     }
 
-    private boolean execute(PurchasedCommand command, boolean offlineMode) {
-        if (command.requireOnline && !getPlayer(command, offlineMode).isPresent()) {
-            return false;
-        }
-
+    private boolean dispatch(PurchasedCommand command) {
         try {
-            if (!server.getCommandManager().executeAsync(server.getConsoleCommandSource(), command.command).join()) {
-                logger.warn("Purchased command {} '{}' does not exist on this server. It will be tried again.", command.id, command.command);
-                return false;
-            }
+            return server.getCommandManager().executeAsync(server.getConsoleCommandSource(), command.command).join();
         } catch (CompletionException exception) {
             if (exception.getCause() instanceof RejectedExecutionException) {
                 // The proxy is stopping, and did not start the command
-                throw exception;
+                return false;
             }
-            logger.error("Purchased command {} '{}' failed", command.id, command.command, exception.getCause());
+            throw exception;
         }
-        return true;
+    }
+
+    private void log(Level level, String log) {
+        if (level == Level.INFO) {
+            logger.info(log);
+        } else {
+            logger.warn(log);
+        }
     }
 
     private Optional<Player> getPlayer(PurchasedCommand command, boolean offlineMode) {

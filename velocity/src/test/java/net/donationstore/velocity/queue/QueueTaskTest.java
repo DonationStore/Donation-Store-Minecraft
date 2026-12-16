@@ -8,7 +8,9 @@ import com.velocitypowered.api.scheduler.Scheduler;
 import net.donationstore.velocity.config.FileConfiguration;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.Logger;
 
@@ -46,8 +48,11 @@ public class QueueTaskTest {
     private final ScheduledTask scheduledTask = mock(ScheduledTask.class);
     private final FileConfiguration configuration = mock(FileConfiguration.class);
     private final List<String> requests = new CopyOnWriteArrayList<>();
-    private final QueueTask queueTask = new QueueTask(server, mock(Logger.class));
 
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private QueueTask queueTask;
     private HttpServer webstore;
     private String webstoreType = "ON";
     private boolean requireOnline;
@@ -74,6 +79,7 @@ public class QueueTaskTest {
         ArgumentCaptor<Runnable> runnable = ArgumentCaptor.forClass(Runnable.class);
         when(server.getScheduler().buildTask(any(), runnable.capture())).thenReturn(taskBuilder);
         doReturn(scheduledTask).when(taskBuilder).schedule();
+        queueTask = new QueueTask(server, mock(Logger.class), folder.getRoot().toPath());
         queueTask.start(configuration, this);
         poll = runnable.getValue();
 
@@ -117,8 +123,10 @@ public class QueueTaskTest {
         commandCompletesWith(CompletableFuture.failedFuture(new IllegalStateException()));
 
         poll.run();
+        poll.run();
 
-        assertAcknowledged(true);
+        verify(server.getCommandManager()).executeAsync(any(), anyString());
+        assertAcknowledged(false);
     }
 
     @Test
