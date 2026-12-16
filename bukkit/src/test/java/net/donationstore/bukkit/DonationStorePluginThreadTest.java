@@ -183,14 +183,13 @@ public class DonationStorePluginThreadTest {
         enableConnected();
         status = 401;
 
-        // OkHttp puts the value of a header with an unexpected character in its message
         ds(sender(ConsoleCommandSender.class, "CONSOLE"), "connect", "secrét", url);
         tickUntil(() -> !answers.isEmpty());
         ds(sender(ConsoleCommandSender.class, "CONSOLE"), "connect", "other", url);
         tickUntil(() -> answers.size() == 2);
 
         assertEquals(SECRET, plugin.getSettings().secretKey);
-        assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("[secret key]")));
+        assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("The secret key contains invalid characters")));
         assertTrue(log.toString(), log.stream().noneMatch(line -> line.contains("secrét")));
         assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("details for the server owner")));
     }

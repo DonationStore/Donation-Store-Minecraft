@@ -2,6 +2,7 @@ package net.donationstore.sponge;
 
 import com.google.inject.Inject;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.logging.Logging;
 import net.donationstore.sponge.commands.DonationStoreCommand;
 import net.donationstore.sponge.commands.SpongePlatform;
@@ -33,6 +34,7 @@ public class DonationStorePlugin {
     private final String version;
     private QueueTask queueTask;
     private CommandService commandService;
+    private HttpService httpService;
 
     @Inject
     public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
@@ -51,8 +53,9 @@ public class DonationStorePlugin {
     public void onRegisterCommands(RegisterCommandEvent<Command.Raw> event) {
         // Commands may be registered again while the server runs
         if (commandService == null) {
+            httpService = new HttpService();
             commandService = new CommandService(new SpongePlatform(fileConfiguration,
-                    task -> Sponge.server().scheduler().executor(pluginContainer).execute(task)));
+                    task -> Sponge.server().scheduler().executor(pluginContainer).execute(task)), httpService);
         }
         event.register(pluginContainer, new DonationStoreCommand(commandService, version), "ds");
     }
@@ -61,7 +64,7 @@ public class DonationStorePlugin {
     public void onServerStart(StartedEngineEvent<Server> event) {
         Log.toConsole(String.format(Logging.enableLog(), version, "Sponge"));
 
-        queueTask = new QueueTask(fileConfiguration, pluginContainer, configurationDir);
+        queueTask = new QueueTask(fileConfiguration, pluginContainer, configurationDir, httpService);
         queueTask.start();
     }
 
@@ -69,6 +72,7 @@ public class DonationStorePlugin {
     public void onServerStop(StoppingEngineEvent<Server> event) {
         Log.toConsole("Stopping plugin, bye bye!");
         if (commandService != null) {
+            httpService.close();
             commandService.close();
             commandService = null;
         }

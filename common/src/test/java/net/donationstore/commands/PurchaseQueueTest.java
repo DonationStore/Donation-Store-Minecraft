@@ -1,6 +1,7 @@
 package net.donationstore.commands;
 
 import com.sun.net.httpserver.HttpServer;
+import net.donationstore.http.HttpService;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -63,7 +64,7 @@ public class PurchaseQueueTest {
         });
         webstore.start();
 
-        commandManager = new CommandManager("secret", "http://127.0.0.1:" + webstore.getAddress().getPort());
+        commandManager = new CommandManager("secret", "http://127.0.0.1:" + webstore.getAddress().getPort(), new HttpService());
         queueRunner = runner();
     }
 

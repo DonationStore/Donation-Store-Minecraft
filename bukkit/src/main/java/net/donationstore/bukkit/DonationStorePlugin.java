@@ -2,6 +2,7 @@ package net.donationstore.bukkit;
 
 import net.donationstore.bukkit.command.CommandHandler;
 import net.donationstore.bukkit.queue.QueueTask;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.logging.Logging;
 import org.bukkit.command.Command;
@@ -18,6 +19,7 @@ public class DonationStorePlugin extends JavaPlugin {
     private Settings settings;
     private QueueTask queueTask;
     private CommandHandler commandHandler;
+    private HttpService httpService;
 
     @Override
     public void onEnable() {
@@ -25,8 +27,9 @@ public class DonationStorePlugin extends JavaPlugin {
 
         saveDefaultConfig();
 
-        queueTask = new QueueTask(this);
-        commandHandler = new CommandHandler(this);
+        httpService = new HttpService();
+        queueTask = new QueueTask(this, httpService);
+        commandHandler = new CommandHandler(this, httpService);
         applyConfig();
     }
 
@@ -46,6 +49,7 @@ public class DonationStorePlugin extends JavaPlugin {
     public void onDisable() {
         // Bukkit cancels the queue task. The handler is missing when the plugin failed to start.
         if (commandHandler != null) {
+            httpService.close();
             commandHandler.close();
         }
         getLogger().info("Stopping plugin, bye bye!");

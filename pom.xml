@@ -79,11 +79,6 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-lang3</artifactId>
-                <version>3.22.0</version>
-            </dependency>
 
             <!-- Testing -->
             <dependency>
@@ -170,10 +165,6 @@
                             <relocation>
                                 <pattern>kotlin</pattern>
                                 <shadedPattern>net.donationstore.plugin.internal.kotlin</shadedPattern>
-                            </relocation>
-                            <relocation>
-                                <pattern>org.apache.commons.lang3</pattern>
-                                <shadedPattern>net.donationstore.plugin.internal.lang3</shadedPattern>
                             </relocation>
                         </relocations>
                         <transformers>

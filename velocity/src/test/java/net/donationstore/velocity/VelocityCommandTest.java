@@ -5,6 +5,7 @@ import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.testing.FakeWebstore;
 import net.donationstore.velocity.commands.DonationStoreCommand;
 import net.donationstore.velocity.commands.VelocityPlatform;
@@ -48,7 +49,7 @@ public class VelocityCommandTest {
     @Before
     public void setup() throws Exception {
         webstore = new FakeWebstore();
-        service = new CommandService(new VelocityPlatform(new FileConfiguration(folder.getRoot().toPath()), mock(Logger.class)));
+        service = new CommandService(new VelocityPlatform(new FileConfiguration(folder.getRoot().toPath()), mock(Logger.class)), new HttpService());
         command = new DonationStoreCommand(service, "test");
         when(player.getUniqueId()).thenReturn(BUYER);
         when(console.hasPermission(anyString())).thenReturn(true);

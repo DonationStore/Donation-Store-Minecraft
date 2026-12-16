@@ -4,6 +4,7 @@ import net.donationstore.bukkit.DonationStorePlugin;
 import net.donationstore.bukkit.Settings;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
+import net.donationstore.http.HttpService;
 import net.donationstore.models.PurchasedCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
@@ -16,14 +17,16 @@ import java.util.concurrent.Executors;
 public class QueueTask {
 
     private final DonationStorePlugin plugin;
+    private final HttpService httpService;
 
     // Also read by the log callback of the runner, on another thread
     private volatile Settings settings;
     private BukkitTask timer;
     private QueueRunner queueRunner;
 
-    public QueueTask(DonationStorePlugin plugin) {
+    public QueueTask(DonationStorePlugin plugin, HttpService httpService) {
         this.plugin = plugin;
+        this.httpService = httpService;
     }
 
     /**
@@ -51,7 +54,7 @@ public class QueueTask {
 
     private void poll(QueueRunner runner, Settings settings) {
         if (settings.isConnected()) {
-            runner.run(new CommandManager(settings.secretKey, settings.webstoreApiLocation));
+            runner.run(new CommandManager(settings.secretKey, settings.webstoreApiLocation, httpService));
         } else {
             plugin.getLogger().warning("You must connect the plugin to your webstore before it can start executing purchased packages.");
             plugin.getLogger().warning("Use /ds connect");

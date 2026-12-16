@@ -3,6 +3,7 @@ package net.donationstore.commands;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import net.donationstore.exception.ClientException;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreHTTPClient;
 import net.donationstore.models.request.GatewayRequest;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
@@ -41,14 +42,17 @@ public class CommandManagerTest {
 
     private ObjectMapper objectMapper;
     private QueueResponse queueResponse;
+    private GatewayRequest request;
     private CommandManager commandManager;
 
     @Before
     public void setup() throws Exception {
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new Jdk8Module());
-        commandManager = new CommandManager("example", "https://example.com");
+        commandManager = new CommandManager("example", "https://example.com", new HttpService());
         ReflectionTestUtils.setField(commandManager, "webstoreHTTPClient", webstoreHTTPClient);
+        request = new GatewayRequest();
+        given(webstoreHTTPClient.buildDefaultRequest(any(), any(), any())).willReturn(request);
         queueResponse = objectMapper.readValue("{\"payments\": [{\"commands\": [{\"command\": \"give {username} 1\", \"id\": 1, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {uuid} 2\", \"id\": 2, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {item_type} 2\", \"id\": 3, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {transactionId} 2\", \"id\": 4, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }], \"meta\": {\"payment_id\": 1, \"user\": \"MCxJB\", \"transaction_id\": \"SAKDN89H3198H\", \"uuid\": \"28408e37-5b7d-4c6d-b723-b7a845418dcd\"}, \"variables\": [{\"identifier\": \"item_type\", \"choice\": \"diamond_sword\"}]}]}", QueueResponse.class);
     }
 
@@ -63,6 +67,7 @@ public class CommandManagerTest {
         QueueResponse queueResponse = commandManager.getCommands();
 
         // then
+        assertTrue(request.isRetryable());
         assertEquals("1", queueResponse.payments.get(0).meta.paymentId);
         assertEquals("MCxJB", queueResponse.payments.get(0).meta.user);
         assertEquals("SAKDN89H3198H", queueResponse.payments.get(0).meta.transactionId);
@@ -89,6 +94,8 @@ public class CommandManagerTest {
         UpdateCommandExecutedResponse updateCommandExecutedResponse = commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);
 
         // then
+        assertTrue(request.isRetryable());
+        assertTrue(request.isEmptyResponseAllowed());
         assertTrue(updateCommandExecutedResponse.getCommandsNotFound().isPresent());
         assertEquals(Integer.valueOf(2), updateCommandExecutedResponse.getCommandsNotFound().get().get(0));
         assertEquals("Executed commands apart from the following:", updateCommandExecutedResponse.getMessage());

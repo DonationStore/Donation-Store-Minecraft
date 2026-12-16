@@ -6,6 +6,7 @@ import com.velocitypowered.api.scheduler.ScheduledTask;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.CommandService;
 import net.donationstore.commands.QueueRunner;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.models.PurchasedCommand;
 import net.donationstore.velocity.config.FileConfiguration;
@@ -25,14 +26,16 @@ public class QueueTask {
 
     private final ProxyServer server;
     private final Logger logger;
+    private final HttpService httpService;
     private final QueueRunner queueRunner;
     private final ReentrantLock polling = new ReentrantLock();
 
     private ScheduledTask task;
 
-    public QueueTask(ProxyServer server, Logger logger, Path dataDirectory) {
+    public QueueTask(ProxyServer server, Logger logger, Path dataDirectory, HttpService httpService) {
         this.server = server;
         this.logger = logger;
+        this.httpService = httpService;
         // A proxy has no main thread
         this.queueRunner = new QueueRunner(Runnable::run,
                 (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
@@ -78,7 +81,7 @@ public class QueueTask {
                 logger.warn("You must connect the plugin to your webstore before it can start executing purchased packages.");
                 logger.warn("Use /ds connect");
             } else {
-                queueRunner.run(new CommandManager(connection.getSecretKey(), connection.getApiLocation()));
+                queueRunner.run(new CommandManager(connection.getSecretKey(), connection.getApiLocation(), httpService));
             }
         } finally {
             polling.unlock();
