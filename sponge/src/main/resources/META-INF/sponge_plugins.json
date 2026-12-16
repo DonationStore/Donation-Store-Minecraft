@@ -8,7 +8,7 @@
     {
       "id": "donationstore",
       "name": "Donation Store",
-      "version": "2.3",
+      "version": "${project.version}",
       "entrypoint": "net.donationstore.sponge.DonationStorePlugin",
       "description": "The Sponge Plugin for Donation Store webstores",
       "links": {

@@ -2,6 +2,7 @@ package net.donationstore.sponge.commands;
 
 import net.donationstore.commands.CommandFactory;
 import net.donationstore.sponge.config.FileConfiguration;
+import net.donationstore.sponge.config.FileConfiguration.Connection;
 import net.donationstore.sponge.logging.Log;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
@@ -15,79 +16,96 @@ import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executor;
 
 public class DonationStoreCommand implements Command.Raw {
 
-    private CommandFactory commandFactory;
-    private FileConfiguration fileConfiguration;
+    private final FileConfiguration fileConfiguration;
+    private final String version;
+    private final Executor asyncThread;
+    private final Executor serverThread;
 
-    public DonationStoreCommand(FileConfiguration configuration) {
+    // Senders whose last command is still running. Only used on the server thread.
+    private final Set<String> busy = new HashSet<>();
+
+    public DonationStoreCommand(FileConfiguration configuration, String version, Executor asyncThread, Executor serverThread) {
         this.fileConfiguration = configuration;
-        this.commandFactory = new CommandFactory();
+        this.version = version;
+        this.asyncThread = asyncThread;
+        this.serverThread = serverThread;
     }
 
     @Override
     public CommandResult process(CommandCause cause, ArgumentReader.Mutable arguments) {
         Optional<ServerPlayer> player = cause.first(ServerPlayer.class);
         Audience source = player.isPresent() ? player.get() : cause.audience();
-
         String input = arguments.remaining().trim();
         String[] args = input.isEmpty() ? new String[]{} : input.split(" +");
 
-        if(args.length < 1) {
+        if (args.length < 1) {
             Log.send(source, "Webstore and Helpdesk for Game Servers");
-            Log.send(source, "Sponge Plugin - Version 2.3");
+            Log.send(source, String.format("Sponge Plugin - Version %s", version));
             Log.send(source, "https://donationstore.net");
             Log.send(source, "Type /ds help for command information");
+            return CommandResult.success();
+        }
+
+        boolean connect = args[0].equals("connect");
+        Optional<Connection> connection = fileConfiguration.getConnection();
+
+        // Players, command blocks and signs have a location. The console and RCON do not.
+        if (connect && cause.location().isPresent()) {
+            Log.send(source, "For security reasons, that command can only be executed from the console.");
+        } else if (!connect && connection.isEmpty()) {
+            Log.send(source, "Cannot run commands as this plugin has not yet been setup.");
         } else {
-            if (fileConfiguration.getString("secret-key") == null || fileConfiguration.getString("webstore-api-location") == null) {
-                if (args[0].equals("connect")) {
-                    if (player.isPresent()) {
-                        Log.send(source, "For security reasons, that command can only be executed from the console.");
-                    } else {
-                        try {
-                            Log.displayLogs(source, commandFactory.getCommand(args).runCommand());
+            try {
+                List<String> listOfArgs = new ArrayList<>(Arrays.asList(args));
+                if (!connect) {
+                    listOfArgs.add(1, connection.get().secretKey());
+                    listOfArgs.add(2, connection.get().webstoreApiLocation());
+                    player.ifPresent(value -> listOfArgs.add(value.uniqueId().toString()));
+                }
 
-                            fileConfiguration.set("secret-key", args[1]);
-                            fileConfiguration.set("webstore-api-location", args[2]);
-
-                            fileConfiguration.save();
-                        } catch(Exception exception) {
-                            Log.send(source, exception.getMessage());
-                        }
-                    }
+                // A new factory each time, because its commands keep the arguments and may still be running
+                net.donationstore.commands.Command command = new CommandFactory().getCommand(listOfArgs.toArray(new String[0]));
+                String sender = player.map(value -> value.uniqueId().toString()).orElse("server");
+                if (!cause.hasPermission(command.getPermission())) {
+                    Log.send(source, "You don't have permission to execute that command.");
+                } else if (!busy.add(sender)) {
+                    Log.send(source, "Please wait for your previous command to finish.");
                 } else {
-                    Log.send(source, "Cannot run commands as this plugin has not yet been setup.");
+                    asyncThread.execute(() -> run(command, source, sender, connect ? args : null));
                 }
-            } else {
-                try {
-                    List<String> listOfArgs = new ArrayList<>();
-
-                    listOfArgs.add(args[0]);
-                    listOfArgs.add(fileConfiguration.getString("secret-key"));
-                    listOfArgs.add(fileConfiguration.getString("webstore-api-location"));
-
-                    Collections.addAll(listOfArgs, Arrays.copyOfRange(args, 1, args.length));
-
-                    if (player.isPresent()) {
-                        listOfArgs.add(player.get().uniqueId().toString());
-
-                        if (cause.hasPermission(commandFactory.getCommand(listOfArgs.toArray(new String[0])).getPermission())) {
-                            Log.displayLogs(source, commandFactory.getCommand(listOfArgs.toArray(new String[0])).runCommand());
-                        } else {
-                            Log.send(source, "You don't have permission to execute that command.");
-                        }
-                    } else {
-                        Log.displayLogs(source, commandFactory.getCommand(listOfArgs.toArray(new String[0])).runCommand());
-                    }
-                } catch(Exception exception) {
-                    Log.send(source, exception.getMessage());
-                }
+            } catch (Exception exception) {
+                Log.send(source, exception.getMessage());
             }
         }
+
         return CommandResult.success();
+    }
+
+    // Contacts the webstore, so this must not run on the server thread
+    private void run(net.donationstore.commands.Command command, Audience source, String sender, String[] connectArgs) {
+        List<String> logs;
+        try {
+            logs = command.runCommand();
+            if (connectArgs != null) {
+                fileConfiguration.saveConnection(connectArgs[1], connectArgs[2]);
+            }
+        } catch (Exception exception) {
+            logs = Collections.singletonList(exception.getMessage());
+        }
+
+        List<String> reply = logs;
+        serverThread.execute(() -> {
+            busy.remove(sender);
+            Log.displayLogs(source, reply);
+        });
     }
 
     @Override

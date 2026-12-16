@@ -16,7 +16,7 @@ most of the functionality that is common across all the above plugins is in the 
 | Bukkit     | Paper 1.8.8, 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.11, 26.4 | 8                      |
 | BungeeCord | BungeeCord (current build), Waterfall 1.21 (both need Java 17) | 8                         |
 | Velocity   | Velocity 3.5.1 and 4.4.1                                | 17                        |
-| Sponge     | SpongeVanilla 1.20.6, 1.21.1, 1.21.4, 1.21.10, 1.21.11  | 21                        |
+| Sponge     | SpongeVanilla 1.20.6, 1.21.1, 1.21.4, 1.21.10, 1.21.11 and 26.4 (the last two are release candidates) | 21 |
 
 Sponge for Minecraft 1.12.2 (API 7) and Velocity 1.x are no longer supported. Use an older release of the plugin for those.
 
@@ -39,6 +39,14 @@ supported. It is compiled against the Spigot 1.21.11 API, so anything newer than
 `plugins/Donation-Store-Bukkit/config.yml` is made on the first start, and explains its settings. `/ds connect` fills in
 the connection, and can be used again to change it. Use `/ds reload` after editing the file by hand. When a command
 fails, the player is only told so, and the server log has the details.
+
+#### Moving from Sponge API 7
+The Sponge plugin needs Sponge API 11 (Minecraft 1.20.6) or later. The old API 7 jar does not load on those servers, and
+the new jar does not load on API 7. Replace the jar in `mods` when you move to the new server, and copy
+`config/donationstore/config.conf` to keep the connection to your webstore.
+
+To change the secret key or the webstore location on Sponge, run `/ds connect <secret_key> <webstore_api_location>` again
+from the console. The old connection stays in use when the new one does not work.
 
 #### Building
 You need JDK 21 or later and Maven. The plugins are written to `<module>/target/donation-store-<module>-<version>.jar`.
