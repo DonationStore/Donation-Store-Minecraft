@@ -331,6 +331,15 @@ public class WebstoreRequestTest {
     }
 
     @Test
+    public void redirectToAnotherSchemeIsNotFollowedTest() {
+        // The other way around, from HTTPS to HTTP, would send the secret key without encryption
+        answer("moved", 308, "", "Location", "https://127.0.0.1/ok");
+
+        assertEquals("The webstore API returned HTTP status 308", failure(request("moved", POST, false)).getMessage());
+        assertEquals("The webstore API returned HTTP status 308", failure(request("moved", GET, false)).getMessage());
+    }
+
+    @Test
     public void interruptIsKeptTest() {
         answer("ok", 200, OK);
 

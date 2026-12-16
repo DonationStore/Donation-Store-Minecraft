@@ -3,25 +3,19 @@ package net.donationstore.velocity.queue;
 import com.sun.net.httpserver.HttpServer;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
-import com.velocitypowered.api.scheduler.ScheduledTask;
-import com.velocitypowered.api.scheduler.Scheduler;
-import net.donationstore.commands.CommandService;
+import net.donationstore.commands.CommandManager;
+import net.donationstore.commands.QueueRunner;
 import net.donationstore.http.HttpService;
-import net.donationstore.http.WebstoreConnection;
-import net.donationstore.velocity.config.FileConfiguration;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.mockito.ArgumentCaptor;
-import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,33 +28,29 @@ import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
-import static org.mockito.Mockito.RETURNS_SELF;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class QueueTaskTest {
 
+    private interface Poll {
+        void run() throws Exception;
+    }
+
     private static final UUID BUYER = UUID.fromString("28408e37-5b7d-4c6d-b723-b7a845418dcd");
 
     private final ProxyServer server = mock(ProxyServer.class, RETURNS_DEEP_STUBS);
-    private final ScheduledTask scheduledTask = mock(ScheduledTask.class);
-    private final FileConfiguration configuration = mock(FileConfiguration.class);
-    private final CommandService.Platform platform = mock(CommandService.Platform.class);
     private final List<String> requests = new CopyOnWriteArrayList<>();
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private QueueTask queueTask;
     private HttpServer webstore;
     private String webstoreType = "ON";
     private boolean requireOnline;
-    private Runnable poll;
+    private Poll poll;
 
     @Before
     public void setup() throws IOException {
@@ -75,17 +65,9 @@ public class QueueTaskTest {
         });
         webstore.start();
 
-        when(configuration.getInt("queue-delay")).thenReturn(180);
-        when(platform.getConnection()).thenReturn(
-                WebstoreConnection.of("secret", "http://127.0.0.1:" + webstore.getAddress().getPort()));
-
-        Scheduler.TaskBuilder taskBuilder = mock(Scheduler.TaskBuilder.class, RETURNS_SELF);
-        ArgumentCaptor<Runnable> runnable = ArgumentCaptor.forClass(Runnable.class);
-        when(server.getScheduler().buildTask(any(), runnable.capture())).thenReturn(taskBuilder);
-        doReturn(scheduledTask).when(taskBuilder).schedule();
-        queueTask = new QueueTask(server, mock(Logger.class), folder.getRoot().toPath(), new HttpService());
-        queueTask.start(configuration, platform, this);
-        poll = runnable.getValue();
+        QueueRunner queueRunner = new QueueTask(this, server, folder.getRoot().toPath()).createRunner((level, message) -> { });
+        CommandManager commandManager = new CommandManager("secret", "http://127.0.0.1:" + webstore.getAddress().getPort(), new HttpService());
+        poll = () -> queueRunner.run(commandManager);
 
         when(server.getPlayer(any(UUID.class))).thenReturn(Optional.empty());
         when(server.getPlayer(anyString())).thenReturn(Optional.empty());
@@ -98,14 +80,14 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void executedCommandIsAcknowledgedTest() {
+    public void executedCommandIsAcknowledgedTest() throws Exception {
         poll.run();
 
         assertAcknowledged(true);
     }
 
     @Test
-    public void unknownCommandIsNotAcknowledgedTest() {
+    public void unknownCommandIsNotAcknowledgedTest() throws Exception {
         commandCompletesWith(CompletableFuture.completedFuture(false));
 
         poll.run();
@@ -114,7 +96,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void commandRejectedByAStoppingProxyIsNotAcknowledgedTest() {
+    public void commandRejectedByAStoppingProxyIsNotAcknowledgedTest() throws Exception {
         commandCompletesWith(CompletableFuture.failedFuture(new RejectedExecutionException()));
 
         poll.run();
@@ -123,7 +105,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void commandWhichStartedAndFailedIsNotRunAgainTest() {
+    public void commandWhichStartedAndFailedIsNotRunAgainTest() throws Exception {
         commandCompletesWith(CompletableFuture.failedFuture(new IllegalStateException()));
 
         poll.run();
@@ -134,7 +116,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void commandForAnOfflinePlayerWaitsTest() {
+    public void commandForAnOfflinePlayerWaitsTest() throws Exception {
         requireOnline = true;
 
         poll.run();
@@ -144,7 +126,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void playerIsFoundByUuidTest() {
+    public void playerIsFoundByUuidTest() throws Exception {
         requireOnline = true;
         when(server.getPlayer(BUYER)).thenReturn(Optional.of(mock(Player.class)));
 
@@ -154,7 +136,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void playerIsFoundByNameInOfflineModeTest() {
+    public void playerIsFoundByNameInOfflineModeTest() throws Exception {
         requireOnline = true;
         webstoreType = "OFF";
         when(server.getPlayer("Buyer")).thenReturn(Optional.of(mock(Player.class)));
@@ -162,52 +144,6 @@ public class QueueTaskTest {
         poll.run();
 
         assertAcknowledged(true);
-    }
-
-    @Test
-    public void queueIsNotPolledBeforeThePluginIsConnectedTest() {
-        when(platform.getConnection()).thenReturn(null);
-
-        poll.run();
-
-        assertEquals(Collections.emptyList(), requests);
-    }
-
-    @Test(timeout = 9000)
-    public void stopWaitsForTheAcknowledgementOfARunningPollTest() throws Exception {
-        CompletableFuture<Boolean> dispatch = new CompletableFuture<>();
-        commandCompletesWith(dispatch);
-        // Velocity interrupts the poll when its task is cancelled
-        Thread pollThread = new Thread(poll);
-        doAnswer(invocation -> {
-            pollThread.interrupt();
-            return null;
-        }).when(scheduledTask).cancel();
-
-        pollThread.start();
-        verify(server.getCommandManager(), timeout(5000)).executeAsync(any(), anyString());
-        Thread stopThread = new Thread(queueTask::stop);
-        stopThread.start();
-        stopThread.join(300);
-        verify(scheduledTask, never()).cancel();
-
-        dispatch.complete(true);
-        stopThread.join();
-        pollThread.join();
-
-        verify(scheduledTask).cancel();
-        assertAcknowledged(true);
-    }
-
-    @Test
-    public void noPollStartsAfterStopTest() throws InterruptedException {
-        queueTask.stop();
-
-        Thread pollThread = new Thread(poll);
-        pollThread.start();
-        pollThread.join();
-
-        assertEquals(Collections.emptyList(), requests);
     }
 
     private void commandCompletesWith(CompletableFuture<Boolean> result) {

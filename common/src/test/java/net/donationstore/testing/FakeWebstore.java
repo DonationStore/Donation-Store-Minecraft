@@ -2,6 +2,7 @@ package net.donationstore.testing;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.donationstore.config.PluginConfig;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -15,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * A webstore API on a local port. It records each request as "METHOD path body", and answers with the response that was
- * set for that path. Also used by the tests of the platform modules.
+ * set for that path. Plain HTTP is allowed until it is closed. Also used by the tests of the platform modules.
  */
 public class FakeWebstore implements AutoCloseable {
 
@@ -34,6 +35,7 @@ public class FakeWebstore implements AutoCloseable {
     private final HttpServer server;
 
     public FakeWebstore() throws IOException {
+        System.setProperty(PluginConfig.ALLOW_HTTP_PROPERTY, "true");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", this::handle);
         server.start();
@@ -56,6 +58,7 @@ public class FakeWebstore implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        System.clearProperty(PluginConfig.ALLOW_HTTP_PROPERTY);
     }
 
     private void handle(HttpExchange exchange) throws IOException {

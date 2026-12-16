@@ -40,13 +40,13 @@ import java.util.concurrent.TimeUnit;
 import static net.donationstore.testing.FakeWebstore.PURCHASED_COMMAND;
 import static net.donationstore.testing.FakeWebstore.SECRET_KEY;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.RETURNS_SELF;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -63,6 +63,7 @@ public class SpongeAdapterTest {
     private FakeWebstore webstore;
     private DonationStorePlugin plugin;
     private Command.Raw command;
+    // The last poll which was scheduled
     private Runnable poll;
 
     // Answers to /ds. The webstore is contacted on another thread, so they may take a moment.
@@ -89,6 +90,10 @@ public class SpongeAdapterTest {
         when(scheduler.executor(any())).thenReturn(executor);
         BuilderProvider builders = mock(BuilderProvider.class);
         when(builders.provide(Task.Builder.class)).thenReturn(taskBuilder);
+        when(taskBuilder.execute(any(Runnable.class))).thenAnswer(invocation -> {
+            poll = invocation.getArgument(0);
+            return taskBuilder;
+        });
         FactoryProvider factories = mock(FactoryProvider.class);
         when(factories.provide(CommandResult.Factory.class)).thenReturn(mock(CommandResult.Factory.class));
         when(game.builderProvider()).thenReturn(builders);
@@ -126,12 +131,7 @@ public class SpongeAdapterTest {
         verify(event).register(eq(container), registered.capture(), eq("ds"));
         command = registered.getValue();
 
-        clearInvocations(taskBuilder);
         plugin.onServerStart(null);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskBuilder).execute(task.capture());
-        verify(taskBuilder).interval(180, TimeUnit.SECONDS);
-        poll = task.getValue();
     }
 
     private void ds(String arguments) throws CommandException {
@@ -153,8 +153,8 @@ public class SpongeAdapterTest {
     @Test
     public void nothingIsSentBeforeThePluginIsConnectedTest() throws Exception {
         ds("balance");
-        poll.run();
 
+        assertNull(poll);
         assertTrue(webstore.requests.isEmpty());
     }
 

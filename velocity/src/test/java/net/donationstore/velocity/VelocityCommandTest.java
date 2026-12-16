@@ -1,32 +1,35 @@
 package net.donationstore.velocity;
 
+import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
-import net.donationstore.commands.CommandService;
-import net.donationstore.http.HttpService;
+import com.velocitypowered.api.proxy.ProxyServer;
 import net.donationstore.testing.FakeWebstore;
-import net.donationstore.velocity.commands.DonationStoreCommand;
-import net.donationstore.velocity.commands.VelocityPlatform;
-import net.donationstore.velocity.config.FileConfiguration;
 import net.kyori.adventure.text.Component;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.Logger;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.hocon.HoconConfigurationLoader;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static net.donationstore.testing.FakeWebstore.SECRET_KEY;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -40,8 +43,8 @@ public class VelocityCommandTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     private FakeWebstore webstore;
-    private CommandService service;
-    private DonationStoreCommand command;
+    private DonationStorePlugin plugin;
+    private SimpleCommand command;
 
     private final ConsoleCommandSource console = mock(ConsoleCommandSource.class);
     private final Player player = mock(Player.class);
@@ -49,15 +52,21 @@ public class VelocityCommandTest {
     @Before
     public void setup() throws Exception {
         webstore = new FakeWebstore();
-        service = new CommandService(new VelocityPlatform(new FileConfiguration(folder.getRoot().toPath()), mock(Logger.class)), new HttpService());
-        command = new DonationStoreCommand(service, "test");
+        ProxyServer server = mock(ProxyServer.class, RETURNS_DEEP_STUBS);
+        PluginDescription description = mock(PluginDescription.class);
+        when(description.getVersion()).thenReturn(Optional.of("test"));
+        plugin = new DonationStorePlugin(server, mock(Logger.class), description, folder.getRoot().toPath());
+        plugin.onProxyInitialization(null);
+        ArgumentCaptor<SimpleCommand> registered = ArgumentCaptor.forClass(SimpleCommand.class);
+        verify(server.getCommandManager()).register(any(CommandMeta.class), registered.capture());
+        command = registered.getValue();
         when(player.getUniqueId()).thenReturn(BUYER);
         when(console.hasPermission(anyString())).thenReturn(true);
     }
 
     @After
     public void cleanup() {
-        service.close();
+        plugin.onProxyShutdown(null);
         webstore.close();
     }
 
@@ -68,8 +77,8 @@ public class VelocityCommandTest {
         command.execute(invocation);
     }
 
-    private String saved(String node) {
-        return new FileConfiguration(folder.getRoot().toPath()).getString(node);
+    private String saved(String node) throws ConfigurateException {
+        return HoconConfigurationLoader.builder().path(folder.getRoot().toPath().resolve("config.conf")).build().load().node(node).getString();
     }
 
     /** The webstore is contacted on another thread, so the answer may take a moment. */
@@ -90,16 +99,16 @@ public class VelocityCommandTest {
     }
 
     @Test
-    public void playerCannotConnectTest() {
+    public void playerCannotConnectTest() throws Exception {
         ds(player, "connect", SECRET_KEY, webstore.url());
 
         assertTrue(webstore.requests.isEmpty());
-        assertNull(saved("secret-key"));
+        assertEquals("", saved("secret-key"));
         assertTold(player, "only be executed from the console");
     }
 
     @Test
-    public void connectionIsSavedTest() {
+    public void connectionIsSavedTest() throws Exception {
         connect();
 
         assertEquals(List.of("GET information"), webstore.requests);

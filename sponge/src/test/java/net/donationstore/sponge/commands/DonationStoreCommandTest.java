@@ -2,9 +2,10 @@ package net.donationstore.sponge.commands;
 
 import com.sun.net.httpserver.HttpServer;
 import net.donationstore.commands.CommandService;
-import net.donationstore.http.HttpService;
-import net.donationstore.sponge.config.FileConfiguration;
-import net.donationstore.sponge.config.FileConfiguration.Connection;
+import net.donationstore.commands.QueueRunner;
+import net.donationstore.config.ConfigFile;
+import net.donationstore.config.PluginConfig;
+import net.donationstore.service.PollingService;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import org.junit.After;
@@ -22,6 +23,7 @@ import org.spongepowered.api.world.server.ServerLocation;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -30,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,7 +54,7 @@ public class DonationStoreCommandTest {
     private HttpServer webstore;
     private String url;
     private MockedStatic<CommandResult> commandResult;
-    private FileConfiguration configuration;
+    private PollingService pollingService;
     private CommandService commandService;
     private DonationStoreCommand command;
 
@@ -72,8 +75,11 @@ public class DonationStoreCommandTest {
 
         // The real one needs a running server
         commandResult = mockStatic(CommandResult.class);
-        configuration = new FileConfiguration(folder.getRoot().toPath());
-        commandService = new CommandService(new SpongePlatform(configuration, serverTasks::add), new HttpService());
+        System.setProperty(PluginConfig.ALLOW_HTTP_PROPERTY, "true");
+        ConfigFile configFile = new ConfigFile(folder.getRoot().toPath().resolve("config.conf"), ConfigFile.Format.HOCON,
+                text -> Map.of("config-version", 1), log -> { });
+        pollingService = new PollingService(configFile, (task, delay) -> () -> { }, log -> mock(QueueRunner.class), (level, message) -> { });
+        commandService = pollingService.createCommandService(serverTasks::add);
         command = new DonationStoreCommand(commandService, "1.0");
     }
 
@@ -82,6 +88,7 @@ public class DonationStoreCommandTest {
         commandService.close();
         commandResult.close();
         webstore.stop(0);
+        System.clearProperty(PluginConfig.ALLOW_HTTP_PROPERTY);
     }
 
     @Test
@@ -92,7 +99,7 @@ public class DonationStoreCommandTest {
         run(commandBlock, "connect key " + url);
 
         assertEquals(0, requests.get());
-        assertEquals(Optional.empty(), configuration.getConnection());
+        assertFalse(pollingService.getConfig().isConnected());
     }
 
     @Test
@@ -101,17 +108,16 @@ public class DonationStoreCommandTest {
         runServerTask();
         run(console(), "connect wrong " + url);
         runServerTask();
-        assertEquals(Optional.of(new Connection("first", url)), saved());
+        assertEquals("first", pollingService.getConfig().getSecretKey());
 
         run(console(), "connect second " + url);
         runServerTask();
-        assertEquals(Optional.of(new Connection("second", url)), saved());
-        assertEquals(configuration.getConnection(), saved());
+        assertEquals("second", pollingService.getConfig().getSecretKey());
     }
 
     @Test
     public void webstoreIsContactedOffTheServerThreadTest() throws Exception {
-        configuration.saveConnection("first", url);
+        connect();
         ServerPlayer player = mock(ServerPlayer.class);
 
         run(playerCause(player, true), "balance");
@@ -123,8 +129,8 @@ public class DonationStoreCommandTest {
     }
 
     @Test
-    public void playerWithoutPermissionDoesNotReachTheWebstoreTest() {
-        configuration.saveConnection("first", url);
+    public void playerWithoutPermissionDoesNotReachTheWebstoreTest() throws Exception {
+        connect();
         ServerPlayer player = mock(ServerPlayer.class);
 
         run(playerCause(player, false), "balance");
@@ -133,8 +139,10 @@ public class DonationStoreCommandTest {
         verify(player).sendMessage(any(Component.class));
     }
 
-    private Optional<Connection> saved() {
-        return new FileConfiguration(folder.getRoot().toPath()).getConnection();
+    private void connect() throws InterruptedException {
+        run(console(), "connect first " + url);
+        runServerTask();
+        requests.set(0);
     }
 
     private CommandCause console() {

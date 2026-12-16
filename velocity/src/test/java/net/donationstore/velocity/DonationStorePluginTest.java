@@ -6,17 +6,20 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import com.velocitypowered.api.scheduler.Scheduler;
 import net.donationstore.velocity.commands.DonationStoreCommand;
-import net.donationstore.velocity.config.FileConfiguration;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.slf4j.Logger;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -47,20 +50,26 @@ public class DonationStorePluginTest {
     }
 
     @Test
-    public void startRegistersTheCommandAndTheQueueTest() {
+    public void startRegistersTheCommandAndTheQueueTest() throws IOException {
+        // Written by plugin version 2.2
+        Path config = folder.getRoot().toPath().resolve("config.conf");
+        Files.write(config, "queue-delay=60\nsecret-key=secret\nwebstore-api-location=\"https://example.com/api\"\n".getBytes(StandardCharsets.UTF_8));
         CommandMeta meta = mock(CommandMeta.class);
         when(server.getCommandManager().metaBuilder("ds").plugin(plugin).build()).thenReturn(meta);
 
         plugin.onProxyInitialization(null);
 
         verify(server.getCommandManager()).register(eq(meta), any(DonationStoreCommand.class));
-        verify(taskBuilder).repeat(180, TimeUnit.SECONDS);
-        assertEquals(180, new FileConfiguration(folder.getRoot().toPath()).getInt("queue-delay"));
+        verify(taskBuilder).delay(20, TimeUnit.SECONDS);
+        verify(taskBuilder).schedule();
+        String converted = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+        assertTrue(converted, converted.contains("queue-delay=60\n"));
+        assertTrue(converted, converted.contains("secret-key=\"secret\"\nwebstore-api-location=\"https://example.com/api\"\n"));
     }
 
     @Test
-    public void shutdownCancelsTheQueueTest() {
-        plugin.onProxyInitialization(null);
+    public void shutdownCancelsTheQueueTest() throws IOException {
+        startRegistersTheCommandAndTheQueueTest();
         plugin.onProxyShutdown(null);
 
         verify(task).cancel();
