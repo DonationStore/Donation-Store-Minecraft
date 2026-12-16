@@ -2,7 +2,6 @@ package net.donationstore.http;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import net.donationstore.commands.*;
 import net.donationstore.enums.HttpMethod;
 import net.donationstore.exception.ClientException;
 import net.donationstore.models.request.GatewayRequest;
@@ -41,8 +40,6 @@ public class WebstoreHTTPClientTest {
 
     @Spy
     public WebstoreHTTPClient webstoreHTTPClient;
-
-    private CommandFactory commandFactory;
 
     private OkHttpClient httpClient;
     private ObjectMapper objectMapper;
@@ -94,8 +91,6 @@ public class WebstoreHTTPClientTest {
     public void connectCommandTest() throws Exception {
         // given
         doReturn("{\"webstore\": {\"currency\": \"EUR\", \"id\": 1, \"name\": \"Example Store\"}, \"server\": {\"ip\": \"127.0.0.1\", \"id\": 1, \"name\": \"Hello World\"}}").when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        ConnectCommand connect = new ConnectCommand();
-        connect.validate(new String[]{"secretKey", "https://example.com"});
 
         // when
         GatewayResponse gatewayResponse = webstoreHTTPClient.sendRequest(buildRequest("information", HttpMethod.GET), InformationResponse.class);
@@ -113,8 +108,6 @@ public class WebstoreHTTPClientTest {
     public void getCurrencyBalancesTest() throws Exception {
         // given
         doReturn("{\"username\": \"MCxJB\", \"uuid\": \"28408e37-5b7d-4c6d-b723-b7a845418dcd\", \"balances\": {\"EUR\": \"1.00\"}}").when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        GetCurrencyBalancesCommand getCurrencyBalancesCommand = new GetCurrencyBalancesCommand();
-        getCurrencyBalancesCommand.validate(new String[]{"secretKey", "https://example.com", "28408e37-5b7d-4c6d-b723-b7a845418dcd"});
 
         // when
         GatewayResponse gatewayResponse = webstoreHTTPClient.sendRequest(buildRequest("currency/balances", HttpMethod.POST), CurrencyBalanceResponse.class);
@@ -130,8 +123,6 @@ public class WebstoreHTTPClientTest {
     public void getCurrencyCodeTest() throws Exception {
         // given
         doReturn("{\"code\": \"D3CRWAZ47A\", \"uuid\": \"28408e37-5b7d-4c6d-b723-b7a845418dcd\"}").when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        GetCurrencyCodeCommand getCurrencyCodeCommand = new GetCurrencyCodeCommand();
-        getCurrencyCodeCommand.validate(new String[]{"secretKey", "https://example.com", "28408e37-5b7d-4c6d-b723-b7a845418dcd"});
 
         // when
         GatewayResponse gatewayResponse = webstoreHTTPClient.sendRequest(buildRequest("currency/code/generate", HttpMethod.POST), CurrencyCodeResponse.class);
@@ -146,8 +137,6 @@ public class WebstoreHTTPClientTest {
     public void giveCurrencyCodeTest() throws Exception {
         // given
         doReturn("{\"message\": \"10 EUR given to MCxJB\"}").when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        GiveCurrencyCommand giveCurrencyCommand = new GiveCurrencyCommand();
-        giveCurrencyCommand.validate(new String[]{"secretKey", "https://example.com", "MCxJB", "EUR", "10", "28408e37-5b7d-4c6d-b723-b7a845418dcd"});
 
         // when
         GatewayResponse gatewayResponse = webstoreHTTPClient.sendRequest(buildRequest("currency/give", HttpMethod.POST), GiveCurrencyResponse.class);
@@ -161,8 +150,6 @@ public class WebstoreHTTPClientTest {
     public void ioExceptionToClientExceptionTest() throws Exception {
         // given
         doThrow(IOException.class).when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        ConnectCommand connect = new ConnectCommand();
-        connect.validate(new String[]{"secretKey", "https://example.com"});
 
         // then
         thrown.expect(ClientException.class);
@@ -178,8 +165,6 @@ public class WebstoreHTTPClientTest {
     public void interruptedExceptionToClientExceptionTest() throws Exception {
         // given
         doThrow(InterruptedException.class).when(webstoreHTTPClient).sendHttpRequest(any(OkHttpClient.class), any(Request.class));
-        ConnectCommand connect = new ConnectCommand();
-        connect.validate(new String[]{"secretKey", "https://example.com"});
 
         // then
         thrown.expect(ClientException.class);

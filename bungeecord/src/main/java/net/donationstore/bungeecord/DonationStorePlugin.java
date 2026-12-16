@@ -1,8 +1,10 @@
 package net.donationstore.bungeecord;
 
+import net.donationstore.bungeecord.commands.BungeeCordPlatform;
 import net.donationstore.bungeecord.commands.DonationStoreCommand;
 import net.donationstore.bungeecord.config.FileConfiguration;
 import net.donationstore.bungeecord.queue.QueueTask;
+import net.donationstore.commands.CommandService;
 import net.donationstore.exception.ClientException;
 import net.donationstore.logging.Logging;
 import net.md_5.bungee.api.plugin.Plugin;
@@ -17,6 +19,7 @@ public class DonationStorePlugin extends Plugin {
     private Plugin plugin;
     private QueueTask queueTask;
     private Configuration configuration;
+    private CommandService commandService;
 
     @Override
     public void onEnable() {
@@ -33,9 +36,12 @@ public class DonationStorePlugin extends Plugin {
                 configuration.set("queue_delay", 180);
             }
 
-            getProxy().getPluginManager().registerCommand(this, new DonationStoreCommand(configuration, plugin));
+            BungeeCordPlatform platform = new BungeeCordPlatform(plugin, configuration);
+            commandService = new CommandService(platform);
 
-            queueTask.run(configuration, plugin);
+            getProxy().getPluginManager().registerCommand(this, new DonationStoreCommand(commandService, getDescription().getVersion()));
+
+            queueTask.run(configuration, plugin, platform);
         } catch(IOException exception) {
             throw new ClientException(String.format("Exception when starting Donation Store plugin: %s", exception.getMessage()));
         }
@@ -43,6 +49,10 @@ public class DonationStorePlugin extends Plugin {
 
     @Override
     public void onDisable() {
+        // Null when the plugin failed to start
+        if (commandService != null) {
+            commandService.close();
+        }
         getLogger().info("Stopping plugin, bye bye!");
     }
 }

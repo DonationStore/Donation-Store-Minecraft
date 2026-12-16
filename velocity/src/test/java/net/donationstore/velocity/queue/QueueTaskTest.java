@@ -5,6 +5,8 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import com.velocitypowered.api.scheduler.Scheduler;
+import net.donationstore.commands.CommandService;
+import net.donationstore.http.WebstoreConnection;
 import net.donationstore.velocity.config.FileConfiguration;
 import org.junit.After;
 import org.junit.Before;
@@ -47,6 +49,7 @@ public class QueueTaskTest {
     private final ProxyServer server = mock(ProxyServer.class, RETURNS_DEEP_STUBS);
     private final ScheduledTask scheduledTask = mock(ScheduledTask.class);
     private final FileConfiguration configuration = mock(FileConfiguration.class);
+    private final CommandService.Platform platform = mock(CommandService.Platform.class);
     private final List<String> requests = new CopyOnWriteArrayList<>();
 
     @Rule
@@ -72,15 +75,15 @@ public class QueueTaskTest {
         webstore.start();
 
         when(configuration.getInt("queue-delay")).thenReturn(180);
-        when(configuration.getString("secret-key")).thenReturn("secret");
-        when(configuration.getString("webstore-api-location")).thenReturn("http://127.0.0.1:" + webstore.getAddress().getPort());
+        when(platform.getConnection()).thenReturn(
+                WebstoreConnection.of("secret", "http://127.0.0.1:" + webstore.getAddress().getPort()));
 
         Scheduler.TaskBuilder taskBuilder = mock(Scheduler.TaskBuilder.class, RETURNS_SELF);
         ArgumentCaptor<Runnable> runnable = ArgumentCaptor.forClass(Runnable.class);
         when(server.getScheduler().buildTask(any(), runnable.capture())).thenReturn(taskBuilder);
         doReturn(scheduledTask).when(taskBuilder).schedule();
         queueTask = new QueueTask(server, mock(Logger.class), folder.getRoot().toPath());
-        queueTask.start(configuration, this);
+        queueTask.start(configuration, platform, this);
         poll = runnable.getValue();
 
         when(server.getPlayer(any(UUID.class))).thenReturn(Optional.empty());
@@ -162,7 +165,7 @@ public class QueueTaskTest {
 
     @Test
     public void queueIsNotPolledBeforeThePluginIsConnectedTest() {
-        when(configuration.getString("secret-key")).thenReturn(null);
+        when(platform.getConnection()).thenReturn(null);
 
         poll.run();
 

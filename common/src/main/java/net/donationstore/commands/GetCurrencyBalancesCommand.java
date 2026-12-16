@@ -1,69 +1,30 @@
 package net.donationstore.commands;
 
-import net.donationstore.models.request.CurrencyBalanceRequest;
-import net.donationstore.models.response.CurrencyBalanceResponse;
-import net.donationstore.models.response.GatewayResponse;
 import net.donationstore.enums.CommandType;
 import net.donationstore.enums.HttpMethod;
-import net.donationstore.exception.InvalidCommandUseException;
+import net.donationstore.models.request.CurrencyBalanceRequest;
+import net.donationstore.models.response.CurrencyBalanceResponse;
 
 import java.util.ArrayList;
+import java.util.List;
 
-
-public class GetCurrencyBalancesCommand extends AbstractApiCommand {
+public class GetCurrencyBalancesCommand extends Command {
 
     public GetCurrencyBalancesCommand() {
-        setPermission("donationstore.balance");
-    }
-
-    private CurrencyBalanceRequest currencyBalanceRequest;
-
-    @Override
-    public String getSupportedCommand() {
-        return "balance";
+        super("balance", "Gets your virtual currency balances", "donationstore.balance", CommandType.PLAYER);
     }
 
     @Override
-    public Command validate(String[] args) {
-        if (args.length != 3) {
-            getLogs().add(getInvalidCommandMessage());
-            getLogs().add(helpInfo());
-            throw new InvalidCommandUseException(returnAndClearLogs());
-        }
+    public Call prepare(CommandSource source, List<String> arguments) {
+        CurrencyBalanceRequest request = new CurrencyBalanceRequest().setUuid(source.getPlayerId().toString());
 
-        getWebstoreHTTPClient().setSecretKey(args[0])
-                .setWebstoreAPILocation(args[1]);
+        return client -> {
+            CurrencyBalanceResponse response = client.sendRequest(
+                    client.buildDefaultRequest("currency/balances", HttpMethod.POST, request), CurrencyBalanceResponse.class).getBody();
 
-        currencyBalanceRequest = new CurrencyBalanceRequest();
-        currencyBalanceRequest.setUuid(args[2]);
-        return this;
+            List<String> messages = new ArrayList<>();
+            response.getBalances().forEach((currency, balance) -> messages.add(String.format("%s: %s", currency, balance)));
+            return messages;
+        };
     }
-
-    @Override
-    public ArrayList<String> runCommand() throws Exception {
-
-        GatewayResponse gatewayResponse = getWebstoreHTTPClient().sendRequest(
-                getWebstoreHTTPClient().buildDefaultRequest("currency/balances", HttpMethod.POST, currencyBalanceRequest),
-                CurrencyBalanceResponse.class);
-
-        CurrencyBalanceResponse currencyBalanceResponse = (CurrencyBalanceResponse) gatewayResponse.getBody();
-
-        for (String key : currencyBalanceResponse.getBalances().keySet()) {
-            addLog(String.format("%s: %s", key, currencyBalanceResponse.getBalances().get(key)));
-        }
-
-        return returnAndClearLogs();
-    }
-
-    @Override
-    public String helpInfo() {
-        return "This command is used to view your Virtual Currency balances.\n" +
-                " Usage: /ds balance";
-    }
-
-    @Override
-    public CommandType commandType() {
-        return CommandType.PLAYER;
-    }
-
 }

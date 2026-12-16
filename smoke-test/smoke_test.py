@@ -3,7 +3,7 @@
 
 The test runs the server three times against a fake webstore API:
 
-1. Fresh install: no config file. Runs /ds, /ds help and /ds connect from the console.
+1. Fresh install: no config file. Runs /ds, /ds help, /ds connect and /ds currency from the console.
 2. Restart: the saved connection must be reused, and the purchase queue must run. The webstore refuses to confirm
    that the command was run, and then the server is killed.
 3. Restart: the command must be confirmed without running again.
@@ -57,6 +57,7 @@ class FakeWebstore:
         self.executed = []
         self.selling = False
         self.confirming = False
+        self.delay = 0
         self.commands = [
             self.command(1, marker_command, False),
             self.command(2, "ds smoke-must-not-run", True),
@@ -101,6 +102,9 @@ class FakeWebstore:
         elif path == "commands/execute":
             self.executed.extend(body["commands"])
             response = {"message": "ok"}
+        elif path == "currency/give":
+            time.sleep(self.delay)
+            response = {"message": f"{body['amount']} {body['currency_code']} given to {body['username']}"}
         payload = json.dumps(response).encode()
         request.send_response(status)
         request.send_header("Content-Type", "application/json")
@@ -189,7 +193,8 @@ def main():
             return 1
         for command, expected in [
             ("ds", "Type /ds help for command information"),
-            ("ds help", "has not yet been setup"),
+            ("ds help", re.escape(HELP_LINE)),
+            ("ds currency Buyer gold 5", "has not yet been setup"),
             ("ds connect wrong-key " + store.url, "Invalid secret key"),
             (f"ds connect {SECRET} {store.url}", "Connected to webstore Smoke Store"),
             ("ds help", re.escape(HELP_LINE)),
@@ -197,6 +202,13 @@ def main():
             start = len(server.lines)
             server.send(command)
             check(f"/{command.split(' http')[0]}", server.wait_for(expected, 20, start))
+        store.delay = 6
+        start = len(server.lines)
+        server.send("ds currency Buyer gold 5")
+        server.send("ds help")
+        check("commands run while the webstore is slow", server.wait_for(re.escape(HELP_LINE), 3, start)
+              and not server.wait_for("gold given", 0.5, start))
+        check("/ds currency", server.wait_for("5 gold given to Buyer", 20, start))
         check("server stops", server.stop(platform["stop"]))
         log += server.lines
 

@@ -3,41 +3,32 @@ package net.donationstore.commands;
 import net.donationstore.enums.CommandType;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
-public class HelpCommand extends AbstractCommand {
+public class HelpCommand extends Command {
 
-    public HelpCommand() {
-        setPermission("donationstore.help");
+    private final Function<CommandSource, List<Command>> availableCommands;
+
+    public HelpCommand(Function<CommandSource, List<Command>> availableCommands) {
+        super("help", "Runs the help command", "donationstore.help", CommandType.ANY);
+        this.availableCommands = availableCommands;
     }
 
     @Override
-    public String getSupportedCommand() {
-        return "help";
+    public boolean usesWebstore() {
+        return false;
     }
 
     @Override
-    public Command validate(String[] args) {
-        return this;
-    }
-
-    @Override
-    public ArrayList<String> runCommand() {
-        getLogs().add("Help: ");
-        getLogs().add("/ds balance : Gets your virtual currency balances");
-        getLogs().add("/ds code : Generates a virtual currency code");
-        getLogs().add("/ds currency <ign> <currency-code> <amount> : Gives that user, that amount of that currency");
-        getLogs().add("/ds help : Runs the help command");
-
-        return returnAndClearLogs();
-    }
-
-    @Override
-    public String helpInfo() {
-        return "This command is used to give help and usage for all of the commands found in the Donation Store plugin.";
-    }
-
-    @Override
-    public CommandType commandType() {
-        return CommandType.ANY;
+    public Call prepare(CommandSource source, List<String> arguments) {
+        return client -> {
+            List<String> messages = new ArrayList<>();
+            messages.add("Help: ");
+            for (Command command : availableCommands.apply(source)) {
+                messages.add(String.format("%s : %s", command.getUsage(), command.getDescription()));
+            }
+            return messages;
+        };
     }
 }

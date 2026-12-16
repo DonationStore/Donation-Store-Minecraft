@@ -1,61 +1,40 @@
 package net.donationstore.commands;
 
-import net.donationstore.models.response.GatewayResponse;
-import net.donationstore.models.response.InformationResponse;
 import net.donationstore.enums.CommandType;
 import net.donationstore.enums.HttpMethod;
 import net.donationstore.exception.InvalidCommandUseException;
+import net.donationstore.http.WebstoreConnection;
+import net.donationstore.models.response.InformationResponse;
 
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
-public class ConnectCommand extends AbstractApiCommand {
+public class ConnectCommand extends Command {
 
     public ConnectCommand() {
-        setPermission("donationstore.admin");
+        super("connect", "Connects the plugin to your webstore", "donationstore.admin", CommandType.CONSOLE,
+                "secret-key", "webstore-api-location");
     }
 
     @Override
-    public String getSupportedCommand() {
-        return "connect";
-    }
-
-    @Override
-    public Command validate(String[] args) {
-        if (args.length != 2) {
-            getLogs().add(getInvalidCommandMessage());
-            getLogs().add(helpInfo());
-            throw new InvalidCommandUseException(returnAndClearLogs());
+    public WebstoreConnection selectConnection(WebstoreConnection current, List<String> arguments) {
+        WebstoreConnection connection = WebstoreConnection.of(arguments.get(0), arguments.get(1));
+        if (connection == null) {
+            throw new InvalidCommandUseException(Collections.singletonList("The secret key and the API location may not be empty."));
         }
-
-        getWebstoreHTTPClient().setSecretKey(args[0])
-                .setWebstoreAPILocation(args[1]);
-
-        return this;
+        return connection;
     }
 
     @Override
-    public ArrayList<String> runCommand() throws Exception {
+    public Call prepare(CommandSource source, List<String> arguments) {
+        return client -> {
+            InformationResponse information = client.sendRequest(
+                    client.buildDefaultRequest("information", HttpMethod.GET, null), InformationResponse.class).getBody();
 
-        GatewayResponse gatewayResponse = getWebstoreHTTPClient().sendRequest(
-                getWebstoreHTTPClient().buildDefaultRequest("information", HttpMethod.GET, null),
-                InformationResponse.class);
-
-        InformationResponse informationResponse = (InformationResponse) gatewayResponse.getBody();
-
-        addLog(String.format("Connected to webstore %s", informationResponse.getWebstore().get("name")));
-        addLog("Donation Store will now start retrieving commands occasionally");
-
-        return returnAndClearLogs();
-    }
-
-    @Override
-    public String helpInfo() {
-        return "This command is used to connect the Donation Store plugin to your webstore.\n" +
-                " Usage: /ds connect <secret_key> <webstore_api_location>";
-    }
-
-    @Override
-    public CommandType commandType() {
-        return CommandType.CONSOLE;
+            return Arrays.asList(
+                    String.format("Connected to webstore %s", information.getWebstore().get("name")),
+                    "Donation Store will now start retrieving commands occasionally");
+        };
     }
 }

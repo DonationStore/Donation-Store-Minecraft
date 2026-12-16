@@ -4,7 +4,9 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import net.donationstore.commands.CommandManager;
+import net.donationstore.commands.CommandService;
 import net.donationstore.commands.QueueRunner;
+import net.donationstore.http.WebstoreConnection;
 import net.donationstore.models.PurchasedCommand;
 import net.donationstore.velocity.config.FileConfiguration;
 import org.slf4j.Logger;
@@ -39,8 +41,8 @@ public class QueueTask {
                 this::log);
     }
 
-    public void start(FileConfiguration configuration, Object plugin) {
-        task = server.getScheduler().buildTask(plugin, () -> poll(configuration))
+    public void start(FileConfiguration configuration, CommandService.Platform platform, Object plugin) {
+        task = server.getScheduler().buildTask(plugin, () -> poll(platform))
                 .delay(20, TimeUnit.SECONDS).repeat(configuration.getInt("queue-delay"), TimeUnit.SECONDS).schedule();
     }
 
@@ -64,20 +66,19 @@ public class QueueTask {
         task.cancel();
     }
 
-    private void poll(FileConfiguration configuration) {
+    private void poll(CommandService.Platform platform) {
         if (!polling.tryLock()) {
             return;
         }
 
         try {
-            String secretKey = configuration.getString("secret-key");
-            String webstoreAPILocation = configuration.getString("webstore-api-location");
+            WebstoreConnection connection = platform.getConnection();
 
-            if (secretKey == null || webstoreAPILocation == null) {
+            if (connection == null) {
                 logger.warn("You must connect the plugin to your webstore before it can start executing purchased packages.");
                 logger.warn("Use /ds connect");
             } else {
-                queueRunner.run(new CommandManager(secretKey, webstoreAPILocation));
+                queueRunner.run(new CommandManager(connection.getSecretKey(), connection.getApiLocation()));
             }
         } finally {
             polling.unlock();

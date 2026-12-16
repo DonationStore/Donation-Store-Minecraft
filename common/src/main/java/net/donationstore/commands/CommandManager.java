@@ -16,13 +16,10 @@ public class CommandManager {
 
     private ArrayList<String> logs;
     private ObjectMapper objectMapper;
-    private CommandFactory commandFactory;
 
     private WebstoreHTTPClient webstoreHTTPClient;
 
     public CommandManager(String secretKey, String webstoreAPILocation) {
-
-        commandFactory = new CommandFactory();
 
         logs = new ArrayList<>();
         objectMapper = new ObjectMapper();

@@ -2,10 +2,13 @@ package net.donationstore.bukkit;
 
 import net.donationstore.bukkit.command.CommandHandler;
 import net.donationstore.bukkit.queue.QueueTask;
+import net.donationstore.http.WebstoreConnection;
 import net.donationstore.logging.Logging;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.List;
 
 /**
  * Everything in this class runs on the server thread.
@@ -34,8 +37,17 @@ public class DonationStorePlugin extends JavaPlugin {
     }
 
     @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        // Null makes the server suggest the names of online players
+        return args.length > 1 ? null : commandHandler.complete(sender, args);
+    }
+
+    @Override
     public void onDisable() {
-        // Bukkit cancels the queue task, and refuses new tasks from requests which are still running
+        // Bukkit cancels the queue task. The handler is missing when the plugin failed to start.
+        if (commandHandler != null) {
+            commandHandler.close();
+        }
         getLogger().info("Stopping plugin, bye bye!");
     }
 
@@ -48,9 +60,9 @@ public class DonationStorePlugin extends JavaPlugin {
         applyConfig();
     }
 
-    public void connect(Settings connection) {
-        getConfig().set("secret_key", connection.secretKey);
-        getConfig().set("webstore_api_location", connection.webstoreApiLocation);
+    public void connect(WebstoreConnection connection) {
+        getConfig().set("secret_key", connection.getSecretKey());
+        getConfig().set("webstore_api_location", connection.getApiLocation());
         saveConfig();
         applyConfig();
         getLogger().info("Saved the connection to the webstore.");

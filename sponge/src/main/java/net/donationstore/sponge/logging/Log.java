@@ -7,8 +7,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 
-import java.util.List;
-
 public class Log {
 
     private static final Logger LOGGER = LogManager.getLogger("donationstore");
@@ -24,12 +22,6 @@ public class Log {
 
     public static void toConsole(String log) {
         LOGGER.info(log);
-    }
-
-    public static void displayLogs(Audience sender, List<String> logs) {
-        for(String log: logs) {
-            Log.send(sender, log);
-        }
     }
 
 }

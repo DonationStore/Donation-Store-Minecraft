@@ -32,7 +32,11 @@ public class WebstoreHTTPClient {
     private String webstoreAPILocation;
 
     public WebstoreHTTPClient() {
-        httpClient = SHARED_HTTP_CLIENT;
+        this(SHARED_HTTP_CLIENT);
+    }
+
+    public WebstoreHTTPClient(OkHttpClient httpClient) {
+        this.httpClient = httpClient;
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new Jdk8Module());
         objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);

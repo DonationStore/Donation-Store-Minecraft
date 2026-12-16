@@ -8,8 +8,10 @@ import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
+import net.donationstore.commands.CommandService;
 import net.donationstore.logging.Logging;
 import net.donationstore.velocity.commands.DonationStoreCommand;
+import net.donationstore.velocity.commands.VelocityPlatform;
 import net.donationstore.velocity.config.FileConfiguration;
 import net.donationstore.velocity.queue.QueueTask;
 import org.slf4j.Logger;
@@ -26,6 +28,7 @@ public class DonationStorePlugin {
     private final Path dataDirectory;
     private final String version;
     private final QueueTask queueTask;
+    private CommandService commandService;
 
     @Inject
     public DonationStorePlugin(ProxyServer server, Logger logger, PluginDescription description, @DataDirectory Path dataDirectory) {
@@ -45,17 +48,25 @@ public class DonationStorePlugin {
             fileConfiguration.save();
         }
 
-        CommandManager commandManager = server.getCommandManager();
-        commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(fileConfiguration, version));
+        VelocityPlatform platform = new VelocityPlatform(fileConfiguration, logger);
+        commandService = new CommandService(platform);
 
-        queueTask.start(fileConfiguration, this);
+        CommandManager commandManager = server.getCommandManager();
+        commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(commandService, version));
+
+        queueTask.start(fileConfiguration, platform, this);
 
         logger.info(String.format(Logging.enableLog(), version, "Velocity"));
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
+        // First, because a purchased command may be a /ds command
         queueTask.stop();
+        // Missing when the plugin failed to start
+        if (commandService != null) {
+            commandService.close();
+        }
         logger.info("Stopping plugin, bye bye!");
     }
 }

@@ -1,8 +1,10 @@
 package net.donationstore.sponge;
 
 import com.google.inject.Inject;
+import net.donationstore.commands.CommandService;
 import net.donationstore.logging.Logging;
 import net.donationstore.sponge.commands.DonationStoreCommand;
+import net.donationstore.sponge.commands.SpongePlatform;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.logging.Log;
 import net.donationstore.sponge.queue.QueueTask;
@@ -30,6 +32,7 @@ public class DonationStorePlugin {
     private final FileConfiguration fileConfiguration;
     private final String version;
     private QueueTask queueTask;
+    private CommandService commandService;
 
     @Inject
     public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
@@ -46,9 +49,12 @@ public class DonationStorePlugin {
 
     @Listener
     public void onRegisterCommands(RegisterCommandEvent<Command.Raw> event) {
-        event.register(pluginContainer, new DonationStoreCommand(fileConfiguration, version,
-                task -> Sponge.asyncScheduler().executor(pluginContainer).execute(task),
-                task -> Sponge.server().scheduler().executor(pluginContainer).execute(task)), "ds");
+        // Commands may be registered again while the server runs
+        if (commandService == null) {
+            commandService = new CommandService(new SpongePlatform(fileConfiguration,
+                    task -> Sponge.server().scheduler().executor(pluginContainer).execute(task)));
+        }
+        event.register(pluginContainer, new DonationStoreCommand(commandService, version), "ds");
     }
 
     @Listener
@@ -62,6 +68,10 @@ public class DonationStorePlugin {
     @Listener
     public void onServerStop(StoppingEngineEvent<Server> event) {
         Log.toConsole("Stopping plugin, bye bye!");
+        if (commandService != null) {
+            commandService.close();
+            commandService = null;
+        }
         // Missing when the server fails to start
         if (queueTask != null) {
             queueTask.stop();

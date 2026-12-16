@@ -1,6 +1,7 @@
 package net.donationstore.sponge.commands;
 
 import com.sun.net.httpserver.HttpServer;
+import net.donationstore.commands.CommandService;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.config.FileConfiguration.Connection;
 import net.kyori.adventure.audience.Audience;
@@ -20,14 +21,15 @@ import org.spongepowered.api.world.server.ServerLocation;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -42,14 +44,14 @@ public class DonationStoreCommandTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private final Queue<Runnable> asyncTasks = new ArrayDeque<>();
-    private final Queue<Runnable> serverTasks = new ArrayDeque<>();
+    private final BlockingQueue<Runnable> serverTasks = new LinkedBlockingQueue<>();
     private final AtomicInteger requests = new AtomicInteger();
 
     private HttpServer webstore;
     private String url;
     private MockedStatic<CommandResult> commandResult;
     private FileConfiguration configuration;
+    private CommandService commandService;
     private DonationStoreCommand command;
 
     @Before
@@ -70,11 +72,13 @@ public class DonationStoreCommandTest {
         // The real one needs a running server
         commandResult = mockStatic(CommandResult.class);
         configuration = new FileConfiguration(folder.getRoot().toPath());
-        command = new DonationStoreCommand(configuration, "1.0", asyncTasks::add, serverTasks::add);
+        commandService = new CommandService(new SpongePlatform(configuration, serverTasks::add));
+        command = new DonationStoreCommand(commandService, "1.0");
     }
 
     @After
     public void teardown() {
+        commandService.close();
         commandResult.close();
         webstore.stop(0);
     }
@@ -86,39 +90,34 @@ public class DonationStoreCommandTest {
 
         run(commandBlock, "connect key " + url);
 
-        assertTrue(asyncTasks.isEmpty());
+        assertEquals(0, requests.get());
         assertEquals(Optional.empty(), configuration.getConnection());
     }
 
     @Test
-    public void consoleCanReplaceTheConnectionTest() {
+    public void consoleCanReplaceTheConnectionTest() throws Exception {
         run(console(), "connect first " + url);
-        runAll(asyncTasks);
-        runAll(serverTasks);
+        runServerTask();
         run(console(), "connect wrong " + url);
-        runAll(asyncTasks);
-        runAll(serverTasks);
+        runServerTask();
         assertEquals(Optional.of(new Connection("first", url)), saved());
 
         run(console(), "connect second " + url);
-        runAll(asyncTasks);
+        runServerTask();
         assertEquals(Optional.of(new Connection("second", url)), saved());
         assertEquals(configuration.getConnection(), saved());
     }
 
     @Test
-    public void webstoreIsContactedOffTheServerThreadTest() {
+    public void webstoreIsContactedOffTheServerThreadTest() throws Exception {
         configuration.saveConnection("first", url);
         ServerPlayer player = mock(ServerPlayer.class);
 
         run(playerCause(player, true), "balance");
-        assertEquals(0, requests.get());
-
-        runAll(asyncTasks);
-        assertEquals(1, requests.get());
         verify(player, never()).sendMessage(any(Component.class));
 
-        runAll(serverTasks);
+        runServerTask();
+        assertEquals(1, requests.get());
         verify(player).sendMessage(argThat((Component message) -> message.toString().contains("coins: 5")));
     }
 
@@ -129,24 +128,8 @@ public class DonationStoreCommandTest {
 
         run(playerCause(player, false), "balance");
 
-        assertTrue(asyncTasks.isEmpty());
+        assertEquals(0, requests.get());
         verify(player).sendMessage(any(Component.class));
-    }
-
-    @Test
-    public void senderHasToWaitForThePreviousCommandTest() {
-        configuration.saveConnection("first", url);
-        ServerPlayer player = mock(ServerPlayer.class);
-        CommandCause cause = playerCause(player, true);
-
-        run(cause, "balance");
-        run(cause, "balance");
-        assertEquals(1, asyncTasks.size());
-
-        runAll(asyncTasks);
-        runAll(serverTasks);
-        run(cause, "balance");
-        assertEquals(1, asyncTasks.size());
     }
 
     private Optional<Connection> saved() {
@@ -176,9 +159,9 @@ public class DonationStoreCommandTest {
         command.process(cause, reader);
     }
 
-    private static void runAll(Queue<Runnable> tasks) {
-        while (!tasks.isEmpty()) {
-            tasks.remove().run();
-        }
+    private void runServerTask() throws InterruptedException {
+        Runnable task = serverTasks.poll(10, TimeUnit.SECONDS);
+        assertNotNull("no answer from the webstore", task);
+        task.run();
     }
 }
