@@ -33,7 +33,7 @@ public class DonationStorePlugin {
         this.logger = logger;
         this.dataDirectory = dataDirectory;
         this.version = description.getVersion().orElse("unknown");
-        this.queueTask = new QueueTask(server, logger);
+        this.queueTask = new QueueTask(server, logger, dataDirectory);
     }
 
     @Subscribe

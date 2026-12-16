@@ -255,10 +255,12 @@ public class DonationStorePluginThreadTest {
         tickUntil(() -> requests.stream().anyMatch(request -> request.startsWith("/commands/execute")));
 
         assertEquals(Arrays.asList("say hi", "say online", "missing Buyer", "broken Buyer", "say last"), dispatched);
-        assertTrue(requests.toString(), requests.contains("/commands/execute {\"commands\":[1,2,5,6]}"));
-        assertTrue(log.toString(), log.contains("Purchased command 4 (missing) does not exist on this server. It will be tried again."));
+        assertTrue(requests.toString(), requests.contains("/commands/execute {\"commands\":[1,2,6]}"));
+        assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("Purchased command 4")
+                && line.contains("the server did not accept the command 'missing'")));
         // A CommandException without a cause used to throw a NullPointerException here
-        assertTrue(log.toString(), log.contains("Purchased command 5 (broken) failed: org.bukkit.command.CommandException"));
+        assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("Purchased command 5")
+                && line.endsWith("will not be run again: org.bukkit.command.CommandException")));
     }
 
     @Test

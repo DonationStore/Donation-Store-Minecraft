@@ -5,8 +5,6 @@ import net.donationstore.bukkit.Settings;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
 import net.donationstore.models.PurchasedCommand;
-import org.bukkit.Server;
-import org.bukkit.command.CommandException;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -36,13 +34,13 @@ public class QueueTask {
             timer.cancel();
         }
 
-        // The runner remembers which commands still have to be acknowledged, so it is kept for as long as the
-        // webstore stays the same. Another webstore uses the same ids for other commands.
-        if (queueRunner == null || !settings.webstoreApiLocation.equals(newSettings.webstoreApiLocation)) {
+        if (queueRunner == null) {
             queueRunner = new QueueRunner(
                     task -> plugin.getServer().getScheduler().callSyncMethod(plugin, Executors.callable(task)).get(),
-                    this::execute,
-                    log -> plugin.getLogger().warning(settings.redact(log)));
+                    (command, offlineMode) -> getPlayer(command, offlineMode) != null,
+                    command -> plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command.command),
+                    plugin.getDataFolder().toPath(),
+                    (level, log) -> plugin.getLogger().log(level, settings.redact(log)));
         }
         settings = newSettings;
 
@@ -58,26 +56,6 @@ public class QueueTask {
             plugin.getLogger().warning("You must connect the plugin to your webstore before it can start executing purchased packages.");
             plugin.getLogger().warning("Use /ds connect");
         }
-    }
-
-    private boolean execute(PurchasedCommand command, boolean offlineMode) {
-        if (command.requireOnline && getPlayer(command, offlineMode) == null) {
-            return false;
-        }
-
-        Server server = plugin.getServer();
-        // Only the name of the command, because its arguments may hold details of the buyer
-        String label = command.command.split(" ", 2)[0];
-        try {
-            if (!server.dispatchCommand(server.getConsoleSender(), command.command)) {
-                plugin.getLogger().warning(String.format("Purchased command %d (%s) does not exist on this server. It will be tried again.", command.id, label));
-                return false;
-            }
-        } catch (CommandException exception) {
-            plugin.getLogger().warning(String.format("Purchased command %d (%s) failed: %s", command.id, label,
-                    exception.getCause() == null ? exception : exception.getCause()));
-        }
-        return true;
     }
 
     private Player getPlayer(PurchasedCommand command, boolean offlineMode) {

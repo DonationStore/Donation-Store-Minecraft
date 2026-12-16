@@ -17,15 +17,10 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
 import java.util.UUID;
-import java.util.logging.Logger;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 public class QueueTaskTest {
 
@@ -42,16 +37,11 @@ public class QueueTaskTest {
     private CommandSender console;
     @Mock
     private ProxiedPlayer player;
-    @Mock
-    private Logger logger;
 
     private Command command;
 
     @Before
     public void setup() {
-        given(proxy.getPluginManager()).willReturn(pluginManager);
-        given(proxy.getConsole()).willReturn(console);
-
         command = new Command();
         command.id = 12;
         command.command = "alert hi";
@@ -59,53 +49,34 @@ public class QueueTaskTest {
         command.uuid = BUYER.toString();
     }
 
-    private boolean execute(boolean offlineMode) throws RejectedCommandException {
-        PurchasedCommand purchasedCommand = PurchasedCommand.from(
-                offlineMode ? WebstoreMode.OFFLINE : WebstoreMode.ONLINE, new PaymentsResponse(), command);
-        return QueueTask.execute(proxy, logger, purchasedCommand, offlineMode);
+    private PurchasedCommand purchased(boolean offlineMode) throws RejectedCommandException {
+        return PurchasedCommand.from(offlineMode ? WebstoreMode.OFFLINE : WebstoreMode.ONLINE, new PaymentsResponse(), command);
+    }
+
+    private boolean isOnline(boolean offlineMode) throws RejectedCommandException {
+        return QueueTask.isOnline(proxy, purchased(offlineMode), offlineMode);
     }
 
     @Test
-    public void handledCommandIsReportedAsRunTest() throws RejectedCommandException {
-        given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(true);
+    public void resultOfTheProxyIsReportedTest() throws RejectedCommandException {
+        given(proxy.getPluginManager()).willReturn(pluginManager);
+        given(proxy.getConsole()).willReturn(console);
+        given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(true, false);
 
-        assertTrue(execute(false));
-    }
-
-    @Test
-    public void unknownCommandIsTriedAgainTest() throws RejectedCommandException {
-        given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(false);
-
-        assertFalse(execute(false));
-        verify(logger).warning("Purchased command 12 'alert hi' does not exist on this server. It will be tried again.");
-    }
-
-    @Test
-    public void errorInsideTheCommandDoesNotStopTheQueueTest() throws RejectedCommandException {
-        given(pluginManager.dispatchCommand(console, "alert hi")).willThrow(new NoClassDefFoundError("missing"));
-
-        assertTrue(execute(false));
-    }
-
-    @Test
-    public void commandForAPlayerWaitsUntilTheyAreOnlineTest() throws RejectedCommandException {
-        command.requireOnline = true;
-
-        assertFalse(execute(false));
-        assertFalse(execute(true));
-        verify(pluginManager, never()).dispatchCommand(any(), anyString());
+        assertTrue(QueueTask.dispatch(proxy, purchased(false)));
+        assertFalse(QueueTask.dispatch(proxy, purchased(false)));
     }
 
     @Test
     public void playerIsFoundByUuidOrByNameInOfflineModeTest() throws RejectedCommandException {
         command.requireOnline = true;
-        given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(true);
+        assertFalse(isOnline(false));
 
         given(proxy.getPlayer(BUYER)).willReturn(player);
-        assertTrue(execute(false));
-        assertFalse(execute(true));
+        assertTrue(isOnline(false));
+        assertFalse(isOnline(true));
 
         given(proxy.getPlayer("Buyer")).willReturn(player);
-        assertTrue(execute(true));
+        assertTrue(isOnline(true));
     }
 }
