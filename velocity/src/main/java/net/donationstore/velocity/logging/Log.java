@@ -1,7 +1,6 @@
 package net.donationstore.velocity.logging;
 
 import com.velocitypowered.api.command.CommandSource;
-import com.velocitypowered.api.proxy.Player;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
@@ -10,16 +9,8 @@ import java.util.List;
 public class Log {
 
     public static void send(CommandSource sender, String log) {
-        if (sender instanceof Player) {
-            sender.sendMessage(Component.text("[Donation Store]", NamedTextColor.GREEN)
-                    .append(Component.text(String.format(": %s", log), NamedTextColor.WHITE)));
-        } else {
-            Log.toConsole(String.format("[Donation Store]: %s", log));
-        }
-    }
-
-    public static void toConsole(String log) {
-        System.out.println(String.format("[Donation Store]: %s", log));
+        sender.sendMessage(Component.text("[Donation Store]", NamedTextColor.GREEN)
+                .append(Component.text(String.format(": %s", log), NamedTextColor.WHITE)));
     }
 
     public static void displayLogs(CommandSource sender, List<String> logs) {

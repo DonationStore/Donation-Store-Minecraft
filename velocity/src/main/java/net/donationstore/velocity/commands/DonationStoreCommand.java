@@ -16,10 +16,12 @@ public class DonationStoreCommand implements SimpleCommand {
 
     private FileConfiguration fileConfiguration;
     private CommandFactory commandFactory;
+    private String version;
 
-    public DonationStoreCommand(FileConfiguration configuration) {
+    public DonationStoreCommand(FileConfiguration configuration, String version) {
         this.fileConfiguration = configuration;
         this.commandFactory = new CommandFactory();
+        this.version = version;
     }
 
     @Override
@@ -29,11 +31,11 @@ public class DonationStoreCommand implements SimpleCommand {
 
         if(strings.length < 1) {
             Log.send(commandSender, "Webstore and Helpdesk for Game Servers");
-            Log.send(commandSender, "Velocity Plugin - Version 2.2");
+            Log.send(commandSender, String.format("Velocity Plugin - Version %s", version));
             Log.send(commandSender, "https://donationstore.net");
             Log.send(commandSender, "Type /ds help for command information");
         } else {
-            if (fileConfiguration.getNode("secret-key").getValue() == null || fileConfiguration.getNode("webstore-api-location").getValue() == null) {
+            if (fileConfiguration.getString("secret-key") == null || fileConfiguration.getString("webstore-api-location") == null) {
                 if (strings[0].equals("connect")) {
                     if (commandSender instanceof Player) {
                         Log.send(commandSender, "For security reasons, that command can only be executed from the console.");
@@ -41,8 +43,8 @@ public class DonationStoreCommand implements SimpleCommand {
                         try {
                             Log.displayLogs(commandSender, commandFactory.getCommand(strings).runCommand());
 
-                            fileConfiguration.getNode("secret-key").setValue(strings[1]);
-                            fileConfiguration.getNode("webstore-api-location").setValue(strings[2]);
+                            fileConfiguration.set("secret-key", strings[1]);
+                            fileConfiguration.set("webstore-api-location", strings[2]);
 
                             fileConfiguration.save();
                         } catch(Exception exception) {
@@ -57,8 +59,8 @@ public class DonationStoreCommand implements SimpleCommand {
                     List<String> listOfArgs = new ArrayList<>();
 
                     listOfArgs.add(strings[0]);
-                    listOfArgs.add(fileConfiguration.getNode("secret-key").getString());
-                    listOfArgs.add(fileConfiguration.getNode("webstore-api-location").getString());
+                    listOfArgs.add(fileConfiguration.getString("secret-key"));
+                    listOfArgs.add(fileConfiguration.getString("webstore-api-location"));
 
                     Collections.addAll(listOfArgs, Arrays.copyOfRange(strings, 1, strings.length));
 
