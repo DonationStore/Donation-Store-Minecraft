@@ -6,7 +6,7 @@
 
     <groupId>net.donationstore</groupId>
     <artifactId>Donation-Store-Minecraft</artifactId>
-    <version>2.6.0</version>
+    <version>${revision}</version>
     <packaging>pom</packaging>
     <modules>
         <module>bungeecord</module>
@@ -14,25 +14,13 @@
         <module>bukkit</module>
         <module>sponge</module>
         <module>common</module>
+        <module>jar-check</module>
     </modules>
 
-    <repositories>
-        <repository>
-            <id>spigot-repo</id>
-            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-        </repository>
-        <repository>
-            <id>papermc-repo</id>
-            <url>https://repo.papermc.io/repository/maven-public/</url>
-        </repository>
-        <repository>
-            <id>sponge-repo</id>
-            <name>Sponge Maven Repository</name>
-            <url>https://repo.spongepowered.org/repository/maven-public/</url>
-        </repository>
-    </repositories>
-
     <properties>
+        <!-- The only place that sets the release version. Change the timestamp with it. -->
+        <revision>2.6.0</revision>
+        <project.build.outputTimestamp>2026-12-16T00:00:00Z</project.build.outputTimestamp>
         <maven.compiler.release>8</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <bungeecord.version>1.21-R0.4</bungeecord.version>
@@ -70,6 +58,15 @@
                 <artifactId>spongeapi</artifactId>
                 <version>11.0.0</version>
                 <type>jar</type>
+            </dependency>
+
+            <!-- OkHttp and Okio ask for different Kotlin versions -->
+            <dependency>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-bom</artifactId>
+                <version>1.9.25</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <!-- Util -->
@@ -111,6 +108,42 @@
     <build>
         <pluginManagement>
             <plugins>
+                <!-- Maven picks these versions itself when they are not set, so the jars would depend on
+                     the Maven version. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
+                </plugin>
+                <!-- Used by every platform module. Writes target/bom.json, which lists the bundled libraries
+                     and their licenses. -->
+                <plugin>
+                    <groupId>org.cyclonedx</groupId>
+                    <artifactId>cyclonedx-maven-plugin</artifactId>
+                    <version>2.9.3</version>
+                    <configuration>
+                        <includeProvidedScope>false</includeProvidedScope>
+                        <outputFormat>json</outputFormat>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>makeBom</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
                 <!-- Used by every platform module. Bundled libraries are relocated so that they cannot
                      clash with the copies shipped by the server or by other plugins. -->
                 <plugin>
@@ -179,6 +212,26 @@
             </plugins>
         </pluginManagement>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[21,)</version>
+                                </requireJavaVersion>
+                                <dependencyConvergence/>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

@@ -51,7 +51,16 @@ from the console. The old connection stays in use when the new one does not work
 #### Building
 You need JDK 21 or later and Maven. The plugins are written to `<module>/target/donation-store-<module>-<version>.jar`.
 
-    mvn clean package
+    mvn clean verify
+
+This also checks the finished jars and the licenses of the bundled libraries. `<module>/target/bom.json` lists those
+libraries.
+
+Two builds of the same commit give identical jars when both use the same JDK major version. To compare them, run the
+build twice and compare the output of `sha256sum */target/donation-store-*.jar`.
+
+To change the version, edit `revision` and `project.build.outputTimestamp` in the root `pom.xml`. The jar names, plugin
+descriptors and messages all use `revision`.
 
 To check a plugin on a real server, download a server jar and run the smoke test. It starts the server with the plugin,
 connects it to a fake webstore, and checks that a purchased command runs exactly once. It needs Python 3.9 or later.
