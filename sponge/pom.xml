@@ -5,7 +5,7 @@
     <parent>
         <artifactId>Donation-Store-Minecraft</artifactId>
         <groupId>net.donationstore</groupId>
-        <version>2.6.0</version>
+        <version>${revision}</version>
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
@@ -15,6 +15,21 @@
         <!-- Minecraft 1.20.6 and later need Java 21 -->
         <maven.compiler.release>21</maven.compiler.release>
     </properties>
+
+    <!-- Central comes first, so that only what it lacks is taken from the other repository -->
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>sponge-repo</id>
+            <url>https://repo.spongepowered.org/repository/maven-public/</url>
+        </repository>
+    </repositories>
 
     <dependencies>
         <dependency>
@@ -56,6 +71,10 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
