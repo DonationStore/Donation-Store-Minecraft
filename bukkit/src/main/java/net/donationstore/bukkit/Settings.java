@@ -32,13 +32,6 @@ public final class Settings {
         return !secretKey.trim().isEmpty() && !webstoreApiLocation.trim().isEmpty();
     }
 
-    /**
-     * Describes an exception for the server log, without the secret key.
-     */
-    public String describe(Exception exception) {
-        return redact(exception.getCause() == null ? exception.toString() : exception + " caused by " + exception.getCause());
-    }
-
     public String redact(String text) {
         return secretKey.isEmpty() ? text : text.replace(secretKey, "[secret key]");
     }

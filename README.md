@@ -20,33 +20,34 @@ most of the functionality that is common across all the above plugins is in the 
 
 Sponge for Minecraft 1.12.2 (API 7) and Velocity 3.4 and older are no longer supported. Use an older release of the plugin for those.
 
+#### Commands
+| Command                                            | Permission               | Who             |
+|----------------------------------------------------|--------------------------|-----------------|
+| `/ds`                                              | none                     | everyone        |
+| `/ds help`                                         | `donationstore.help`     | players, console |
+| `/ds balance`                                      | `donationstore.balance`  | players         |
+| `/ds code`                                         | `donationstore.code`     | players         |
+| `/ds currency <player> <currency-code> <amount>`   | `donationstore.currency` | players, console |
+| `/ds connect <secret-key> <webstore-api-location>` | `donationstore.admin`    | console         |
+| `/ds reload` (Bukkit only)                         | `donationstore.admin`    | players, console |
+
+Run `/ds connect` again to change the connection. The old one stays in use when the new one does not work. A player has to
+wait for their previous command to finish. When a command fails, the sender is only told so, and the server log has the
+details.
+
 #### Bukkit: Spigot and Paper
 The plugin supports Spigot and Paper 1.8.8 to 26.4, on the Java version which the server itself needs. Folia is not
 supported. It is compiled against the Spigot 1.21.11 API, so anything newer than 1.8.8 must not be used without a check.
 
-| Command                                    | Permission              | Who                  |
-|--------------------------------------------|-------------------------|----------------------|
-| `/ds`                                      | none                    | everyone             |
-| `/ds help`                                 | `donationstore.help`    | players, console     |
-| `/ds balance`                              | `donationstore.balance` | players              |
-| `/ds code`                                 | `donationstore.code`    | players              |
-| `/ds currency <player> <currency> <amount>`| `donationstore.currency`| players              |
-| `/ds connect <secret_key> <api_location>`  | `donationstore.admin`   | console              |
-| `/ds reload`                               | `donationstore.admin`   | players, console     |
-
 `/donationstore` is an alias of `/ds`. Every permission is given to operators by default.
 
 `plugins/Donation-Store-Bukkit/config.yml` is made on the first start, and explains its settings. `/ds connect` fills in
-the connection, and can be used again to change it. Use `/ds reload` after editing the file by hand. When a command
-fails, the player is only told so, and the server log has the details.
+the connection. Use `/ds reload` after editing the file by hand.
 
 #### Moving from Sponge API 7
 The Sponge plugin needs Sponge API 11 (Minecraft 1.20.6) or later. The old API 7 jar does not load on those servers, and
 the new jar does not load on API 7. Replace the jar in `mods` when you move to the new server, and copy
 `config/donationstore/config.conf` to keep the connection to your webstore.
-
-To change the secret key or the webstore location on Sponge, run `/ds connect <secret_key> <webstore_api_location>` again
-from the console. The old connection stays in use when the new one does not work.
 
 #### Building
 You need JDK 21 or later and Maven. The plugins are written to `<module>/target/donation-store-<module>-<version>.jar`.
@@ -111,6 +112,7 @@ Limitations:
 - The file is in the folder of the plugin. Restoring an old backup of it can run or hold back commands which were pending.
 - BungeeCord does not tell plugins that a command threw an error. Such a command counts as run. The error is in the log.
 - A command counts as run when the server has executed it. Work which another plugin does later cannot be seen.
+- This is also true for a purchased `/ds currency`. It counts as run before the webstore has answered. The log shows when it fails.
 
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of
