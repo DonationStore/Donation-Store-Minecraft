@@ -1,34 +1,63 @@
 package net.donationstore.bukkit.queue;
 
-import net.donationstore.bukkit.logging.Log;
+import net.donationstore.bukkit.DonationStorePlugin;
+import net.donationstore.bukkit.Settings;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
 import net.donationstore.models.Command;
-import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.command.CommandException;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
+/**
+ * Polls the webstore on another thread, and runs the purchased commands on the server thread.
+ */
 public class QueueTask {
 
-    public void run(FileConfiguration config, Plugin plugin) {
-        QueueRunner queueRunner = new QueueRunner(
-                task -> Bukkit.getScheduler().callSyncMethod(plugin, Executors.callable(task)).get(),
-                this::execute,
-                Log::toConsole);
+    private final DonationStorePlugin plugin;
 
-        Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, () -> {
-            if (config.getString("secret_key") == null || config.getString("webstore_api_location") == null) {
-                Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-                Log.toConsole("Use /ds connect");
-            } else {
-                queueRunner.run(new CommandManager(config.getString("secret_key"), config.getString("webstore_api_location")));
-            }
-        }, 1, config.getInt("queue_delay") * 20L);
+    private Settings settings;
+    private BukkitTask timer;
+    private QueueRunner queueRunner;
+
+    public QueueTask(DonationStorePlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * Starts polling, or starts again with other settings. Must be called on the server thread.
+     */
+    public void start(Settings newSettings) {
+        if (timer != null) {
+            timer.cancel();
+        }
+
+        // The runner remembers which commands still have to be acknowledged, so it is kept for as long as the
+        // webstore stays the same. Another webstore uses the same ids for other commands.
+        if (queueRunner == null || !settings.webstoreApiLocation.equals(newSettings.webstoreApiLocation)) {
+            queueRunner = new QueueRunner(
+                    task -> plugin.getServer().getScheduler().callSyncMethod(plugin, Executors.callable(task)).get(),
+                    this::execute,
+                    log -> plugin.getLogger().warning(newSettings.redact(log)));
+        }
+        settings = newSettings;
+
+        QueueRunner runner = queueRunner;
+        timer = plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, () -> poll(runner, newSettings),
+                1, newSettings.queueDelay * 20L);
+    }
+
+    private void poll(QueueRunner runner, Settings settings) {
+        if (settings.isConnected()) {
+            runner.run(new CommandManager(settings.secretKey, settings.webstoreApiLocation));
+        } else {
+            plugin.getLogger().warning("You must connect the plugin to your webstore before it can start executing purchased packages.");
+            plugin.getLogger().warning("Use /ds connect");
+        }
     }
 
     private boolean execute(Command command, boolean offlineMode) {
@@ -36,19 +65,24 @@ public class QueueTask {
             return false;
         }
 
+        Server server = plugin.getServer();
+        // Only the name of the command, because its arguments may hold details of the buyer
+        String label = command.command.split(" ", 2)[0];
         try {
-            if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.command)) {
-                Log.toConsole(String.format("Purchased command '%s' does not exist on this server. It will be tried again.", command.command));
+            if (!server.dispatchCommand(server.getConsoleSender(), command.command)) {
+                plugin.getLogger().warning(String.format("Purchased command %d (%s) does not exist on this server. It will be tried again.", command.id, label));
                 return false;
             }
         } catch (CommandException exception) {
-            Log.toConsole(String.format("Purchased command '%s' failed: %s", command.command,
+            plugin.getLogger().warning(String.format("Purchased command %d (%s) failed: %s", command.id, label,
                     exception.getCause() == null ? exception : exception.getCause()));
         }
         return true;
     }
 
     private Player getPlayer(Command command, boolean offlineMode) {
-        return offlineMode ? Bukkit.getPlayerExact(command.username) : Bukkit.getPlayer(UUID.fromString(command.uuid));
+        return offlineMode
+                ? plugin.getServer().getPlayerExact(command.username)
+                : plugin.getServer().getPlayer(UUID.fromString(command.uuid));
     }
 }

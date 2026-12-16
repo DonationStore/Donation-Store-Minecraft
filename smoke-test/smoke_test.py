@@ -43,7 +43,8 @@ PLATFORMS = {
 # Any of these in the log means that the plugin, or a library inside it, does not fit the server.
 FATAL = re.compile(r"NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|ClassNotFoundException|"
                    r"UnsupportedClassVersionError|AbstractMethodError|IncompatibleClassChangeError|LinkageError|"
-                   r"Could not load '?plugins|Error occurred while enabling|Can't create plugin|Error loading plugin")
+                   r"Could not load '?plugins|Error occurred while enabling|Can't create plugin|Error loading plugin|"
+                   r"Legacy plugin|does not specify an api-version")
 
 
 class FakeWebstore:
