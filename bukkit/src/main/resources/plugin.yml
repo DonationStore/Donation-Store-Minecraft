@@ -1,6 +1,8 @@
 name: Donation-Store-Bukkit
-author: Donation Store
-version: 2.2.3
+author: Donation Store, Errite Softworks
+version: 2.6.0
+# The oldest api-version there is. Newer servers accept it, and older servers ignore it.
+api-version: '1.13'
 main: net.donationstore.bukkit.DonationStorePlugin
 website: https://donationstore.net
 commands:

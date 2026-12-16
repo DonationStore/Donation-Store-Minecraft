@@ -1,0 +1,32 @@
+{
+  "loader": {
+    "name": "java_plain",
+    "version": "1.0"
+  },
+  "license": "All Rights Reserved",
+  "plugins": [
+    {
+      "id": "donationstore",
+      "name": "Donation Store",
+      "version": "2.3",
+      "entrypoint": "net.donationstore.sponge.DonationStorePlugin",
+      "description": "The Sponge Plugin for Donation Store webstores",
+      "links": {
+        "homepage": "https://donationstore.net"
+      },
+      "contributors": [
+        {
+          "name": "Donation Store"
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "spongeapi",
+          "version": "[11.0.0,)",
+          "load-order": "after",
+          "optional": false
+        }
+      ]
+    }
+  ]
+}

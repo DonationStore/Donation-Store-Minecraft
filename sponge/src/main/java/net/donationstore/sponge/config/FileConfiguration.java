@@ -1,56 +1,46 @@
 package net.donationstore.sponge.config;
 
-import com.google.inject.Inject;
 import net.donationstore.exception.ClientException;
-import ninja.leaping.configurate.ConfigurationOptions;
-import ninja.leaping.configurate.commented.CommentedConfigurationNode;
-import ninja.leaping.configurate.hocon.HoconConfigurationLoader;
-import ninja.leaping.configurate.loader.ConfigurationLoader;
-import org.spongepowered.api.config.ConfigDir;
+import org.spongepowered.configurate.CommentedConfigurationNode;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.hocon.HoconConfigurationLoader;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 public class FileConfiguration {
 
-    private Path configurationFile;
-    private CommentedConfigurationNode configurationNode;
-    private ConfigurationLoader<CommentedConfigurationNode> configurationLoader;
+    private final CommentedConfigurationNode configurationNode;
+    private final HoconConfigurationLoader configurationLoader;
 
     public FileConfiguration(Path configurationDir) {
-        configurationFile = Paths.get(configurationDir + "/config.conf");
-        configurationLoader = HoconConfigurationLoader.builder().setPath(configurationFile).build();
+        configurationLoader = HoconConfigurationLoader.builder().path(configurationDir.resolve("config.conf")).build();
 
         try {
-            if(!Files.exists(configurationDir)) {
-                Files.createDirectories(configurationDir);
-            }
-
-            if(!Files.exists(configurationFile)) {
-                Files.createFile(configurationFile);
-            } else {
-                configurationNode = configurationLoader.load();
-            }
-
-            if(configurationNode == null) {
-                configurationNode = configurationLoader.createEmptyNode(ConfigurationOptions.defaults());
-            }
-        } catch(IOException exception) {
-            throw new ClientException(String.format("Exception when creating a Donation Store configuration %s", exception.getMessage()));
+            // Gives an empty node when the file does not exist yet
+            configurationNode = configurationLoader.load();
+        } catch(ConfigurateException exception) {
+            throw new ClientException(String.format("Exception when loading the Donation Store configuration %s", exception.getMessage()), exception);
         }
     }
 
-    public CommentedConfigurationNode getNode(String node) {
-        return configurationNode.getNode(node);
+    public String getString(String node) {
+        return configurationNode.node(node).getString();
+    }
+
+    public int getInt(String node) {
+        return configurationNode.node(node).getInt();
+    }
+
+    public void set(String node, Object value) {
+        configurationNode.node(node).raw(value);
     }
 
     public void save() {
         try {
+            // Creates the folder and the file when needed
             configurationLoader.save(configurationNode);
-        } catch(IOException exception) {
-                throw new ClientException(String.format("Exception when creating a Donation Store configuration %s", exception.getMessage()));
+        } catch(ConfigurateException exception) {
+            throw new ClientException(String.format("Exception when saving the Donation Store configuration %s", exception.getMessage()), exception);
         }
     }
 }

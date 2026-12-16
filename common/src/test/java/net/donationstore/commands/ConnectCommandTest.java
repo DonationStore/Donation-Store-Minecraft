@@ -20,7 +20,7 @@ import java.util.ArrayList;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 
 public class ConnectCommandTest {
 
@@ -61,7 +61,7 @@ public class ConnectCommandTest {
         // given
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(informationResponse);
-        given(connectCommand.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(connectCommand.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         ArrayList<String> logs = connectCommand.runCommand();
@@ -77,7 +77,7 @@ public class ConnectCommandTest {
         thrown.expectMessage("Example exception");
 
         // given
-        given(connectCommand.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willThrow(new ClientException("Example exception"));
+        given(connectCommand.getWebstoreHTTPClient().sendRequest(any(), any())).willThrow(new ClientException("Example exception"));
 
         // when
         ArrayList<String> logs = connectCommand.runCommand();

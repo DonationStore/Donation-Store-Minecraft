@@ -6,65 +6,51 @@ import net.donationstore.sponge.commands.DonationStoreCommand;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.logging.Log;
 import net.donationstore.sponge.queue.QueueTask;
-import org.slf4j.Logger;
-import org.spongepowered.api.Sponge;
-import org.spongepowered.api.command.spec.CommandSpec;
+import org.spongepowered.api.Server;
+import org.spongepowered.api.command.Command;
 import org.spongepowered.api.config.ConfigDir;
 import org.spongepowered.api.event.Listener;
-import org.spongepowered.api.event.game.state.GamePreInitializationEvent;
-import org.spongepowered.api.event.game.state.GameStartedServerEvent;
-import org.spongepowered.api.event.game.state.GameStoppedEvent;
-import org.spongepowered.api.plugin.Plugin;
-import org.spongepowered.api.plugin.PluginContainer;
-import org.spongepowered.api.plugin.PluginManager;
+import org.spongepowered.api.event.lifecycle.RegisterCommandEvent;
+import org.spongepowered.api.event.lifecycle.StartedEngineEvent;
+import org.spongepowered.api.event.lifecycle.StoppingEngineEvent;
+import org.spongepowered.plugin.PluginContainer;
+import org.spongepowered.plugin.builtin.jvm.Plugin;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 
-@Plugin(id = "donationstore", name = "Donation Store", version = "2.3", description = "The Sponge Plugin for Donation Store webstores")
+// The name, version and description are in META-INF/sponge_plugins.json
+@Plugin("donationstore")
 public class DonationStorePlugin {
 
-    @Inject
-    @ConfigDir(sharedRoot = false)
-    private Path configurationDir;
+    private final PluginContainer pluginContainer;
+
+    private final FileConfiguration fileConfiguration;
 
     @Inject
-    private Logger logger;
+    public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
+        this.pluginContainer = pluginContainer;
+        this.fileConfiguration = new FileConfiguration(configurationDir);
 
-    @Inject
-    private PluginContainer pluginContainer;
-
-    private QueueTask queueTask;
-
-    private FileConfiguration fileConfiguration;
-
-    private ArrayList<CommandSpec> commandSpecs;
-
-    private PluginManager pluginManager = Sponge.getPluginManager();
-
-    @Listener
-    public void onGamePreInitializationEvent(GamePreInitializationEvent event) {
-        fileConfiguration = new FileConfiguration(configurationDir);
-
-        if (fileConfiguration.getNode("queue-delay").getInt() == 0) {
-            fileConfiguration.getNode("queue-delay").setValue(180);
+        if (fileConfiguration.getInt("queue-delay") == 0) {
+            fileConfiguration.set("queue-delay", 180);
             fileConfiguration.save();
         }
-
-        queueTask = new QueueTask();
     }
 
     @Listener
-    public void onServerStart(GameStartedServerEvent event) {
-        logger.info(String.format(Logging.enableLog(), "Sponge", "v2.3"));
-
-        Sponge.getCommandManager().register(pluginContainer, new DonationStoreCommand(fileConfiguration), "ds");
-
-        queueTask.run(fileConfiguration, pluginContainer);
+    public void onRegisterCommands(RegisterCommandEvent<Command.Raw> event) {
+        event.register(pluginContainer, new DonationStoreCommand(fileConfiguration), "ds");
     }
 
     @Listener
-    public void onServerStop(GameStoppedEvent event) {
+    public void onServerStart(StartedEngineEvent<Server> event) {
+        Log.toConsole(String.format(Logging.enableLog(), "2.3", "Sponge"));
+
+        new QueueTask().run(fileConfiguration, pluginContainer);
+    }
+
+    @Listener
+    public void onServerStop(StoppingEngineEvent<Server> event) {
         Log.toConsole("Stopping plugin, bye bye!");
     }
 
