@@ -20,6 +20,26 @@ most of the functionality that is common across all the above plugins is in the 
 
 Sponge for Minecraft 1.12.2 (API 7) and Velocity 1.x are no longer supported. Use an older release of the plugin for those.
 
+#### Bukkit: Spigot and Paper
+The plugin supports Spigot and Paper 1.8.8 to 26.4, on the Java version which the server itself needs. Folia is not
+supported. It is compiled against the Spigot 1.21.11 API, so anything newer than 1.8.8 must not be used without a check.
+
+| Command                                    | Permission              | Who                  |
+|--------------------------------------------|-------------------------|----------------------|
+| `/ds`                                      | none                    | everyone             |
+| `/ds help`                                 | `donationstore.help`    | players, console     |
+| `/ds balance`                              | `donationstore.balance` | players              |
+| `/ds code`                                 | `donationstore.code`    | players              |
+| `/ds currency <player> <currency> <amount>`| `donationstore.currency`| players              |
+| `/ds connect <secret_key> <api_location>`  | `donationstore.admin`   | console              |
+| `/ds reload`                               | `donationstore.admin`   | players, console     |
+
+`/donationstore` is an alias of `/ds`. Every permission is given to operators by default.
+
+`plugins/Donation-Store-Bukkit/config.yml` is made on the first start, and explains its settings. `/ds connect` fills in
+the connection, and can be used again to change it. Use `/ds reload` after editing the file by hand. When a command
+fails, the player is only told so, and the server log has the details.
+
 #### Building
 You need JDK 21 or later and Maven. The plugins are written to `<module>/target/donation-store-<module>-<version>.jar`.
 
@@ -29,7 +49,7 @@ To check a plugin on a real server, download a server jar and run the smoke test
 connects it to a fake webstore, and checks that a purchased command runs exactly once. It needs Python 3.9 or later.
 
     python3 smoke-test/smoke_test.py bukkit --server paper-1.21.11.jar \
-        --plugin bukkit/target/donation-store-bukkit-2.3.jar --accept-eula
+        --plugin bukkit/target/donation-store-bukkit-<version>.jar --accept-eula
 
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of
