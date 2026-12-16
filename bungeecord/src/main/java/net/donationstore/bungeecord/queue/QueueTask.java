@@ -3,6 +3,7 @@ package net.donationstore.bungeecord.queue;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.CommandService;
 import net.donationstore.commands.QueueRunner;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.models.PurchasedCommand;
 import net.md_5.bungee.api.ProxyServer;
@@ -15,7 +16,7 @@ import java.util.logging.Logger;
 
 public class QueueTask {
 
-    public void run(Configuration configuration, Plugin plugin, CommandService.Platform platform) {
+    public void run(Configuration configuration, Plugin plugin, CommandService.Platform platform, HttpService httpService) {
         ProxyServer proxy = plugin.getProxy();
         Logger logger = plugin.getLogger();
         // A proxy has no main thread
@@ -31,7 +32,7 @@ public class QueueTask {
                 logger.warning("You must connect the plugin to your webstore before it can start executing purchased packages.");
                 logger.warning("Use /ds connect");
             } else {
-                queueRunner.run(new CommandManager(connection.getSecretKey(), connection.getApiLocation()));
+                queueRunner.run(new CommandManager(connection.getSecretKey(), connection.getApiLocation(), httpService));
             }
         }, 1, configuration.getInt("queue_delay"), TimeUnit.SECONDS);
     }

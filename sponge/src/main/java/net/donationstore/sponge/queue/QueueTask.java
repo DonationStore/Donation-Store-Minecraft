@@ -2,6 +2,7 @@ package net.donationstore.sponge.queue;
 
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
+import net.donationstore.http.HttpService;
 import net.donationstore.models.PurchasedCommand;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.config.FileConfiguration.Connection;
@@ -25,15 +26,17 @@ public class QueueTask {
 
     private final FileConfiguration configuration;
     private final PluginContainer pluginContainer;
+    private final HttpService httpService;
     private final QueueRunner queueRunner;
 
     private ScheduledTask scheduledTask;
     private Future<?> serverThreadWork;
     private boolean stopped;
 
-    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer, Path configurationDir) {
+    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer, Path configurationDir, HttpService httpService) {
         this.configuration = configuration;
         this.pluginContainer = pluginContainer;
+        this.httpService = httpService;
         this.queueRunner = new QueueRunner(this::runOnServerThread,
                 (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
                 this::dispatch,
@@ -61,7 +64,7 @@ public class QueueTask {
     private void poll() {
         Optional<Connection> connection = configuration.getConnection();
         if (connection.isPresent()) {
-            queueRunner.run(new CommandManager(connection.get().secretKey(), connection.get().webstoreApiLocation()));
+            queueRunner.run(new CommandManager(connection.get().secretKey(), connection.get().webstoreApiLocation(), httpService));
         } else {
             Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
             Log.toConsole("Use /ds connect");

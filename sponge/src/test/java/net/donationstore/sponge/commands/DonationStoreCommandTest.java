@@ -2,6 +2,7 @@ package net.donationstore.sponge.commands;
 
 import com.sun.net.httpserver.HttpServer;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.config.FileConfiguration.Connection;
 import net.kyori.adventure.audience.Audience;
@@ -72,7 +73,7 @@ public class DonationStoreCommandTest {
         // The real one needs a running server
         commandResult = mockStatic(CommandResult.class);
         configuration = new FileConfiguration(folder.getRoot().toPath());
-        commandService = new CommandService(new SpongePlatform(configuration, serverTasks::add));
+        commandService = new CommandService(new SpongePlatform(configuration, serverTasks::add), new HttpService());
         command = new DonationStoreCommand(commandService, "1.0");
     }
 

@@ -30,7 +30,7 @@ public class PluginJarTest {
 
     private static final String VERSION = System.getProperty("plugin.version");
     private static final String BUNDLED = "net/donationstore/plugin/internal/";
-    private static final Set<String> LIBRARIES = Set.of("jackson", "kotlin", "lang3", "okhttp3", "okio");
+    private static final Set<String> LIBRARIES = Set.of("jackson", "kotlin", "okhttp3", "okio");
     private static final Set<String> ALLOWED_LICENSES = Set.of("Apache-2.0");
 
     @Parameters(name = "{0}")

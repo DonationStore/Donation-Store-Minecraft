@@ -6,6 +6,7 @@ import net.donationstore.bungeecord.config.FileConfiguration;
 import net.donationstore.bungeecord.queue.QueueTask;
 import net.donationstore.commands.CommandService;
 import net.donationstore.exception.ClientException;
+import net.donationstore.http.HttpService;
 import net.donationstore.logging.Logging;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.config.Configuration;
@@ -20,6 +21,7 @@ public class DonationStorePlugin extends Plugin {
     private QueueTask queueTask;
     private Configuration configuration;
     private CommandService commandService;
+    private HttpService httpService;
 
     @Override
     public void onEnable() {
@@ -37,11 +39,12 @@ public class DonationStorePlugin extends Plugin {
             }
 
             BungeeCordPlatform platform = new BungeeCordPlatform(plugin, configuration);
-            commandService = new CommandService(platform);
+            httpService = new HttpService();
+            commandService = new CommandService(platform, httpService);
 
             getProxy().getPluginManager().registerCommand(this, new DonationStoreCommand(commandService, getDescription().getVersion()));
 
-            queueTask.run(configuration, plugin, platform);
+            queueTask.run(configuration, plugin, platform, httpService);
         } catch(IOException exception) {
             throw new ClientException(String.format("Exception when starting Donation Store plugin: %s", exception.getMessage()));
         }
@@ -51,6 +54,7 @@ public class DonationStorePlugin extends Plugin {
     public void onDisable() {
         // Null when the plugin failed to start
         if (commandService != null) {
+            httpService.close();
             commandService.close();
         }
         getLogger().info("Stopping plugin, bye bye!");

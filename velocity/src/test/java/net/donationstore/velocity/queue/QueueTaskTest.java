@@ -6,6 +6,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import com.velocitypowered.api.scheduler.Scheduler;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.velocity.config.FileConfiguration;
 import org.junit.After;
@@ -82,7 +83,7 @@ public class QueueTaskTest {
         ArgumentCaptor<Runnable> runnable = ArgumentCaptor.forClass(Runnable.class);
         when(server.getScheduler().buildTask(any(), runnable.capture())).thenReturn(taskBuilder);
         doReturn(scheduledTask).when(taskBuilder).schedule();
-        queueTask = new QueueTask(server, mock(Logger.class), folder.getRoot().toPath());
+        queueTask = new QueueTask(server, mock(Logger.class), folder.getRoot().toPath(), new HttpService());
         queueTask.start(configuration, platform, this);
         poll = runnable.getValue();
 

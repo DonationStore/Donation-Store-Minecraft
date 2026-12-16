@@ -179,7 +179,7 @@ public class SpongeAdapterTest {
 
         verify(scheduledTask).cancel();
         verify(commandManager, never()).process(any(), anyString());
-        assertEquals(List.of("GET information", "GET queue"), webstore.requests);
+        assertEquals(List.of("GET information"), webstore.requests);
     }
 
     @Test

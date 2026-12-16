@@ -9,6 +9,7 @@ import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.logging.Logging;
 import net.donationstore.velocity.commands.DonationStoreCommand;
 import net.donationstore.velocity.commands.VelocityPlatform;
@@ -27,6 +28,7 @@ public class DonationStorePlugin {
     private final Logger logger;
     private final Path dataDirectory;
     private final String version;
+    private final HttpService httpService = new HttpService();
     private final QueueTask queueTask;
     private CommandService commandService;
 
@@ -36,7 +38,7 @@ public class DonationStorePlugin {
         this.logger = logger;
         this.dataDirectory = dataDirectory;
         this.version = description.getVersion().orElse("unknown");
-        this.queueTask = new QueueTask(server, logger, dataDirectory);
+        this.queueTask = new QueueTask(server, logger, dataDirectory, httpService);
     }
 
     @Subscribe
@@ -49,7 +51,7 @@ public class DonationStorePlugin {
         }
 
         VelocityPlatform platform = new VelocityPlatform(fileConfiguration, logger);
-        commandService = new CommandService(platform);
+        commandService = new CommandService(platform, httpService);
 
         CommandManager commandManager = server.getCommandManager();
         commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(commandService, version));
@@ -61,7 +63,9 @@ public class DonationStorePlugin {
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
-        // First, because a purchased command may be a /ds command
+        // So that stop() does not wait for a poll which has not run any commands yet
+        httpService.close();
+        // Before the command service, because a purchased command may be a /ds command
         queueTask.stop();
         // Missing when the plugin failed to start
         if (commandService != null) {

@@ -3,6 +3,7 @@ package net.donationstore.bukkit.command;
 import net.donationstore.bukkit.DonationStorePlugin;
 import net.donationstore.bukkit.logging.Log;
 import net.donationstore.commands.CommandService;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import org.bukkit.command.CommandSender;
 
@@ -16,9 +17,9 @@ public class CommandHandler implements CommandService.Platform {
     private final DonationStorePlugin plugin;
     private final CommandService commandService;
 
-    public CommandHandler(DonationStorePlugin plugin) {
+    public CommandHandler(DonationStorePlugin plugin, HttpService httpService) {
         this.plugin = plugin;
-        this.commandService = new CommandService(this, new ReloadCommand(plugin));
+        this.commandService = new CommandService(this, httpService, new ReloadCommand(plugin));
     }
 
     public void handleCommand(CommandSender sender, String[] args) {

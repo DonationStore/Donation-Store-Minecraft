@@ -2,9 +2,9 @@ package net.donationstore.commands;
 
 import net.donationstore.enums.CommandType;
 import net.donationstore.exception.InvalidCommandUseException;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.http.WebstoreHTTPClient;
-import okhttp3.OkHttpClient;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,14 +51,11 @@ public class CommandService {
 
     private static final int THREADS = 4;
     private static final int MAX_WAITING_COMMANDS = 100;
-    private static final long MAX_REQUEST_SECONDS = 30;
 
     private final Platform platform;
+    private final HttpService httpService;
     private final List<Command> commands;
     private final ThreadPoolExecutor executor;
-
-    // Not shared with the purchase queue, because closing this service cancels all of its requests
-    private final OkHttpClient httpClient = new OkHttpClient.Builder().callTimeout(MAX_REQUEST_SECONDS, TimeUnit.SECONDS).build();
 
     // Players whose last command is still running. Only players are limited, because the console also runs purchased
     // commands, and those must not be refused.
@@ -69,10 +66,12 @@ public class CommandService {
     private volatile boolean closed;
 
     /**
+     * @param httpService has to be closed by the plugin, which also uses it for the purchase queue
      * @param platformCommands commands which only exist on this platform
      */
-    public CommandService(Platform platform, Command... platformCommands) {
+    public CommandService(Platform platform, HttpService httpService, Command... platformCommands) {
         this.platform = platform;
+        this.httpService = httpService;
 
         List<Command> allCommands = new ArrayList<>(Arrays.asList(
                 new ConnectCommand(),
@@ -142,15 +141,13 @@ public class CommandService {
     }
 
     /**
-     * Cancels everything that is still running. No sender is messaged after this returns.
+     * No sender is messaged after this returns. Close the HttpService first, to cancel the requests which can be cancelled.
      */
     public void close() {
         synchronized (deliveryLock) {
             closed = true;
         }
         executor.shutdownNow();
-        httpClient.dispatcher().cancelAll();
-        httpClient.connectionPool().evictAll();
     }
 
     private Command findCommand(String name) {
@@ -218,7 +215,7 @@ public class CommandService {
     private Runnable request(CommandSource source, String description, Command.Call call, WebstoreConnection connection, boolean newConnection) {
         List<String> messages;
         try {
-            messages = call.run(new WebstoreHTTPClient(httpClient)
+            messages = call.run(new WebstoreHTTPClient(httpService)
                     .setSecretKey(connection.getSecretKey())
                     .setWebstoreAPILocation(connection.getApiLocation()));
         } catch (Exception exception) {

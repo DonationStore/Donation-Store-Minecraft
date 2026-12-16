@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.donationstore.enums.CommandType;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
 import org.junit.After;
 import org.junit.Before;
@@ -60,6 +61,7 @@ public class CommandServiceTest {
     private ExecutorService webstoreThreads;
     private String url;
     private CommandService service;
+    private final HttpService httpService = new HttpService();
 
     @Before
     public void setup() throws Exception {
@@ -70,12 +72,13 @@ public class CommandServiceTest {
         webstore.start();
         url = "http://127.0.0.1:" + webstore.getAddress().getPort() + "/api";
         connection = WebstoreConnection.of("good-key", url);
-        service = new CommandService(platform());
+        service = new CommandService(platform(), httpService);
     }
 
     @After
     public void tearDown() {
         webstoreDelay.countDown();
+        httpService.close();
         service.close();
         webstore.stop(0);
         webstoreThreads.shutdownNow();
@@ -261,7 +264,7 @@ public class CommandServiceTest {
 
         assertEquals("good-key", connection.getSecretKey());
         assertTrue(saved.isEmpty());
-        assertEquals(Collections.singletonList("'/ds connect' from Sender failed: net.donationstore.exception.ClientException: Invalid secret key [secret key]"), new ArrayList<>(log));
+        assertEquals(Collections.singletonList("'/ds connect' from Sender failed: net.donationstore.exception.WebstoreRequestException: Invalid secret key [secret key]"), new ArrayList<>(log));
     }
 
     @Test
@@ -329,7 +332,7 @@ public class CommandServiceTest {
     public void platformCommandTest() {
         service.close();
         connection = null;
-        service = new CommandService(platform(), new Command("reload", "Reloads", "donationstore.admin", CommandType.ANY) {
+        service = new CommandService(platform(), httpService, new Command("reload", "Reloads", "donationstore.admin", CommandType.ANY) {
             @Override
             public boolean usesWebstore() {
                 return false;
@@ -364,7 +367,7 @@ public class CommandServiceTest {
     @Test
     public void unexpectedResponseIsNotShownToPlayerTest() throws Exception {
         assertEquals(Collections.singletonList(FAILED), executeAndWait(player("donationstore.currency"), "currency broken gold 5"));
-        assertTrue(log.toString(), log.size() == 1 && log.toString().contains("JsonParseException"));
+        assertTrue(log.toString(), log.size() == 1 && log.toString().contains("could not be read"));
     }
 
     @Test
@@ -430,6 +433,7 @@ public class CommandServiceTest {
         execute(running, "connect new-key " + url);
         assertTrue(requestReceived.await(10, TimeUnit.SECONDS));
 
+        httpService.close();
         service.close();
         runNextReply();
         execute(late, "help");
