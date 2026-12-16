@@ -1,7 +1,7 @@
 package net.donationstore.velocity;
 
 import com.google.inject.Inject;
-import com.moandjiezana.toml.Toml;
+import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
@@ -33,7 +33,7 @@ public class DonationStorePlugin {
 
         this.dataDirectory = dataDirectory;
 
-        Log.toConsole(String.format(Logging.enableLog(), "Velocity", "v2.2"));
+        Log.toConsole(String.format(Logging.enableLog(), "2.2", "Velocity"));
     }
 
     @Subscribe
@@ -46,7 +46,8 @@ public class DonationStorePlugin {
                 fileConfiguration.save();
             }
 
-            server.getCommandManager().register(new DonationStoreCommand(fileConfiguration), "ds");
+            CommandManager commandManager = server.getCommandManager();
+            commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(fileConfiguration));
 
             queueTask.run(fileConfiguration, this);
         } catch(Exception exception) {

@@ -24,7 +24,7 @@ public class DonationStorePlugin extends JavaPlugin {
 
         plugin = this;
 
-        Log.toConsole(String.format(Logging.enableLog(), "Bukkit", "v2.3"));
+        Log.toConsole(String.format(Logging.enableLog(), "2.3", "Bukkit"));
 
         config = plugin.getConfig();
 

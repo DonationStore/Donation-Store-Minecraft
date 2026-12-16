@@ -1,6 +1,7 @@
 package net.donationstore.http;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import net.donationstore.commands.*;
 import net.donationstore.enums.HttpMethod;
 import net.donationstore.exception.ClientException;
@@ -18,6 +19,7 @@ import org.mockito.junit.MockitoRule;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
@@ -25,7 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
@@ -186,6 +188,52 @@ public class WebstoreHTTPClientTest {
         // when
         GatewayResponse gatewayResponse = webstoreHTTPClient.sendRequest(buildRequest("information", HttpMethod.GET), InformationResponse.class);
         InformationResponse information = (InformationResponse) gatewayResponse.getBody();
+    }
+
+    @Test
+    public void errorMessageFromWebstoreTest() throws Exception {
+        assertEquals("Invalid secret key", errorFor(401, "{\"error\": {\"message\": \"Invalid secret key\", \"type\": \"auth\"}}"));
+    }
+
+    @Test
+    public void errorThatIsNotFromWebstoreTest() throws Exception {
+        assertEquals("The webstore API returned HTTP status 502", errorFor(502, "<html>Bad Gateway</html>"));
+        assertEquals("The webstore API returned HTTP status 404", errorFor(404, "{\"message\": \"Not found\"}"));
+        assertEquals("The webstore API returned HTTP status 500", errorFor(500, ""));
+        assertEquals("The webstore API returned HTTP status 500", errorFor(500, "null"));
+    }
+
+    @Test
+    public void unknownFieldsAreIgnoredTest() throws Exception {
+        // given
+        WebstoreHTTPClient client = new WebstoreHTTPClient();
+
+        // when
+        QueueResponse queueResponse = client.objectMapper.readValue(
+                "{\"webstore\": {\"type\": \"ON\", \"new_field\": 1}, \"payments\": []}", QueueResponse.class);
+
+        // then
+        assertEquals("ON", queueResponse.webstore.webstoreType);
+    }
+
+    private String errorFor(int status, String body) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(status, body.isEmpty() ? -1 : body.length());
+            exchange.getResponseBody().write(body.getBytes());
+            exchange.close();
+        });
+        server.start();
+        try {
+            WebstoreHTTPClient client = new WebstoreHTTPClient();
+            client.setSecretKey("secretKey").setWebstoreAPILocation("http://127.0.0.1:" + server.getAddress().getPort());
+            client.sendRequest(client.buildDefaultRequest("information", HttpMethod.GET, null), InformationResponse.class);
+            throw new AssertionError("Expected a ClientException");
+        } catch (ClientException exception) {
+            return exception.getMessage();
+        } finally {
+            server.stop(0);
+        }
     }
 
     private GatewayRequest buildRequest(String resourceUrl, HttpMethod method) throws URISyntaxException {

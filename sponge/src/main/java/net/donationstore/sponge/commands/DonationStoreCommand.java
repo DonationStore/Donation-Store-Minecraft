@@ -3,19 +3,22 @@ package net.donationstore.sponge.commands;
 import net.donationstore.commands.CommandFactory;
 import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.logging.Log;
-import org.spongepowered.api.command.CommandCallable;
-import org.spongepowered.api.command.CommandException;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import org.spongepowered.api.command.Command;
+import org.spongepowered.api.command.CommandCause;
+import org.spongepowered.api.command.CommandCompletion;
 import org.spongepowered.api.command.CommandResult;
-import org.spongepowered.api.command.CommandSource;
-import org.spongepowered.api.entity.living.player.Player;
-import org.spongepowered.api.text.Text;
-import org.spongepowered.api.world.Location;
-import org.spongepowered.api.world.World;
+import org.spongepowered.api.command.parameter.ArgumentReader;
+import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 
-import javax.annotation.Nullable;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 
-public class DonationStoreCommand implements CommandCallable {
+public class DonationStoreCommand implements Command.Raw {
 
     private CommandFactory commandFactory;
     private FileConfiguration fileConfiguration;
@@ -26,54 +29,58 @@ public class DonationStoreCommand implements CommandCallable {
     }
 
     @Override
-    public CommandResult process(CommandSource source, String arguments) throws CommandException {
-        String[] args;
-        if(arguments.isEmpty()) {
-            args = new String[]{};
-        } else {
-            args = arguments.split(" ");
-        }
+    public CommandResult process(CommandCause cause, ArgumentReader.Mutable arguments) {
+        Optional<ServerPlayer> player = cause.first(ServerPlayer.class);
+        Audience source = player.isPresent() ? player.get() : cause.audience();
+
+        String input = arguments.remaining().trim();
+        String[] args = input.isEmpty() ? new String[]{} : input.split(" +");
+
         if(args.length < 1) {
             Log.send(source, "Webstore and Helpdesk for Game Servers");
             Log.send(source, "Sponge Plugin - Version 2.3");
             Log.send(source, "https://donationstore.net");
             Log.send(source, "Type /ds help for command information");
         } else {
-            if (fileConfiguration.getNode("secret-key").getValue() == null || fileConfiguration.getNode("webstore-api-location").getValue() == null) {
+            if (fileConfiguration.getString("secret-key") == null || fileConfiguration.getString("webstore-api-location") == null) {
                 if (args[0].equals("connect")) {
-                    if (source instanceof Player) {
+                    if (player.isPresent()) {
                         Log.send(source, "For security reasons, that command can only be executed from the console.");
                     } else {
                         try {
                             Log.displayLogs(source, commandFactory.getCommand(args).runCommand());
 
-                            fileConfiguration.getNode("secret-key").setValue(args[1]);
-                            fileConfiguration.getNode("webstore-api-location").setValue(args[2]);
+                            fileConfiguration.set("secret-key", args[1]);
+                            fileConfiguration.set("webstore-api-location", args[2]);
 
                             fileConfiguration.save();
                         } catch(Exception exception) {
                             Log.send(source, exception.getMessage());
                         }
                     }
+                } else {
+                    Log.send(source, "Cannot run commands as this plugin has not yet been setup.");
                 }
             } else {
                 try {
                     List<String> listOfArgs = new ArrayList<>();
 
                     listOfArgs.add(args[0]);
-                    listOfArgs.add(fileConfiguration.getNode("secret-key").getString());
-                    listOfArgs.add(fileConfiguration.getNode("webstore-api-location").getString());
+                    listOfArgs.add(fileConfiguration.getString("secret-key"));
+                    listOfArgs.add(fileConfiguration.getString("webstore-api-location"));
 
                     Collections.addAll(listOfArgs, Arrays.copyOfRange(args, 1, args.length));
 
-                    if (source instanceof Player) {
-                        listOfArgs.add(((Player) source).getUniqueId().toString());
+                    if (player.isPresent()) {
+                        listOfArgs.add(player.get().uniqueId().toString());
 
-                        if (source.hasPermission(commandFactory.getCommand(listOfArgs.toArray(new String[0])).getPermission())) {
+                        if (cause.hasPermission(commandFactory.getCommand(listOfArgs.toArray(new String[0])).getPermission())) {
                             Log.displayLogs(source, commandFactory.getCommand(listOfArgs.toArray(new String[0])).runCommand());
                         } else {
                             Log.send(source, "You don't have permission to execute that command.");
                         }
+                    } else {
+                        Log.displayLogs(source, commandFactory.getCommand(listOfArgs.toArray(new String[0])).runCommand());
                     }
                 } catch(Exception exception) {
                     Log.send(source, exception.getMessage());
@@ -84,27 +91,28 @@ public class DonationStoreCommand implements CommandCallable {
     }
 
     @Override
-    public List<String> getSuggestions(CommandSource source, String arguments, @Nullable Location<World> targetPosition) throws CommandException {
-        return null;
+    public List<CommandCompletion> complete(CommandCause cause, ArgumentReader.Mutable arguments) {
+        return Collections.emptyList();
+    }
+
+    // Anyone may use /ds. Each subcommand checks its own permission.
+    @Override
+    public boolean canExecute(CommandCause cause) {
+        return true;
     }
 
     @Override
-    public boolean testPermission(CommandSource source) {
-        return false;
+    public Optional<Component> shortDescription(CommandCause cause) {
+        return Optional.of(Component.text("Main command for the Donation Store plugin."));
     }
 
     @Override
-    public Optional<Text> getShortDescription(CommandSource source) {
+    public Optional<Component> extendedDescription(CommandCause cause) {
         return Optional.empty();
     }
 
     @Override
-    public Optional<Text> getHelp(CommandSource source) {
-        return Optional.empty();
-    }
-
-    @Override
-    public Text getUsage(CommandSource source) {
-        return null;
+    public Component usage(CommandCause cause) {
+        return Component.text("/ds");
     }
 }

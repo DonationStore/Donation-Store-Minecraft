@@ -7,6 +7,7 @@ import net.donationstore.http.WebstoreHTTPClient;
 import net.donationstore.models.request.GatewayRequest;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
 import net.donationstore.models.response.GatewayResponse;
+import net.donationstore.models.response.PaymentsResponse;
 import net.donationstore.models.response.QueueResponse;
 import net.donationstore.models.response.UpdateCommandExecutedResponse;
 import org.junit.Before;
@@ -25,7 +26,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 public class CommandManagerTest {
@@ -57,10 +58,12 @@ public class CommandManagerTest {
         // given
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(queueResponse);
-        given(commandManager.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(commandManager.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         QueueResponse queueResponse = commandManager.getCommands();
+        PaymentsResponse payment = queueResponse.payments.get(0);
+        payment.commands.forEach(command -> commandManager.replacePlaceholders(payment, command));
 
         // then
         assertEquals("1", queueResponse.payments.get(0).meta.paymentId);
@@ -87,7 +90,7 @@ public class CommandManagerTest {
 
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(objectMapper.readValue("{\"message\": \"Executed commands apart from the following:\", \"commands_not_found\": [2]}", UpdateCommandExecutedResponse.class));
-        given(commandManager.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(commandManager.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         UpdateCommandExecutedResponse updateCommandExecutedResponse = commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);

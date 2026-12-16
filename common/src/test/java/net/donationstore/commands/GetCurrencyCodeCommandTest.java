@@ -20,7 +20,7 @@ import java.util.ArrayList;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 
 public class GetCurrencyCodeCommandTest {
 
@@ -60,7 +60,7 @@ public class GetCurrencyCodeCommandTest {
         // given
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(currencyCodeResponse);
-        given(getCurrencyCodeCommand.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(getCurrencyCodeCommand.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         ArrayList<String> logs = getCurrencyCodeCommand.runCommand();
@@ -76,7 +76,7 @@ public class GetCurrencyCodeCommandTest {
         thrown.expectMessage("Example exception");
 
         // given
-        given(getCurrencyCodeCommand.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willThrow(new ClientException("Example exception"));
+        given(getCurrencyCodeCommand.getWebstoreHTTPClient().sendRequest(any(), any())).willThrow(new ClientException("Example exception"));
 
         // when
         ArrayList<String> logs = getCurrencyCodeCommand.runCommand();

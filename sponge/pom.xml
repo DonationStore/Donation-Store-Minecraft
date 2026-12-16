@@ -11,6 +11,11 @@
 
     <artifactId>donation-store-sponge</artifactId>
 
+    <properties>
+        <!-- Minecraft 1.20.6 and later need Java 21 -->
+        <maven.compiler.release>21</maven.compiler.release>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.spongepowered</groupId>
@@ -25,10 +30,6 @@
             <version>${project.parent.version}</version>
             <scope>compile</scope>
         </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jdk8</artifactId>
-        </dependency>
     </dependencies>
 
     <build>
@@ -36,27 +37,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>3.2.2</version>
-                <configuration>
-                    <relocations>
-                        <relocation>
-                            <pattern>com.fasterxml.jackson</pattern>
-                            <shadedPattern>net.donationstore.plugin.internal.jackson</shadedPattern>
-                        </relocation>
-                        <relocation>
-                            <pattern>com.squareup.okhttp3</pattern>
-                            <shadedPattern>net.donationstore.plugin.internal.okhttp3</shadedPattern>
-                        </relocation>
-                    </relocations>
-                </configuration>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
         </plugins>
     </build>

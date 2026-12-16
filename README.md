@@ -10,6 +10,27 @@ supported:
 Compared to the previous version of the plugin, it has been completely rewritten and modularised, so, where possible,
 most of the functionality that is common across all the above plugins is in the common library.
 
+#### Supported versions
+| Plugin     | Tested with                                             | Java needed by the plugin |
+|------------|---------------------------------------------------------|---------------------------|
+| Bukkit     | Paper 1.8.8, 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.11, 26.4 | 8                      |
+| BungeeCord | BungeeCord (current build), Waterfall 1.21              | 8                         |
+| Velocity   | Velocity 3.5.1 and 4.4.1                                | 17                        |
+| Sponge     | SpongeVanilla 1.20.6, 1.21.1, 1.21.4, 1.21.10, 1.21.11  | 21                        |
+
+Sponge for Minecraft 1.12.2 (API 7) and Velocity 1.x are no longer supported. Use an older release of the plugin for those.
+
+#### Building
+You need JDK 21 or later and Maven. The plugins are written to `<module>/target/donation-store-<module>-<version>.jar`.
+
+    mvn clean package
+
+To check a plugin on a real server, download a server jar and run the smoke test. It starts the server with the plugin,
+connects it to a fake webstore, and checks that a purchased command runs exactly once. It needs Python 3.9 or later.
+
+    python3 smoke-test/smoke_test.py bukkit --server paper-1.21.11.jar \
+        --plugin bukkit/target/donation-store-bukkit-2.3.jar --accept-eula
+
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of
 the plugin, you can download it from our website, or you can view our daily builds on Jenkins.
