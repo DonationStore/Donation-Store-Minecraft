@@ -5,62 +5,57 @@ import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
-import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
-import net.donationstore.exception.ClientException;
 import net.donationstore.logging.Logging;
 import net.donationstore.velocity.commands.DonationStoreCommand;
 import net.donationstore.velocity.config.FileConfiguration;
-import net.donationstore.velocity.logging.Log;
 import net.donationstore.velocity.queue.QueueTask;
+import org.slf4j.Logger;
 
 import java.nio.file.Path;
 
-@Plugin(id = "donationstore", name = "Donation-Store-Velocity", version = "2.2", authors = {"Donation Store"})
+/**
+ * Declared in velocity-plugin.json, which Maven fills in with the version from pom.xml.
+ */
 public class DonationStorePlugin {
 
-    private ProxyServer server;
-    private QueueTask queueTask;
-    private Path dataDirectory;
-    private FileConfiguration fileConfiguration;
+    private final ProxyServer server;
+    private final Logger logger;
+    private final Path dataDirectory;
+    private final String version;
+    private final QueueTask queueTask;
 
     @Inject
-    public DonationStorePlugin(ProxyServer server, @DataDirectory Path dataDirectory) {
+    public DonationStorePlugin(ProxyServer server, Logger logger, PluginDescription description, @DataDirectory Path dataDirectory) {
         this.server = server;
-
-        this.queueTask = new QueueTask();
-
+        this.logger = logger;
         this.dataDirectory = dataDirectory;
-
-        Log.toConsole(String.format(Logging.enableLog(), "2.2", "Velocity"));
+        this.version = description.getVersion().orElse("unknown");
+        this.queueTask = new QueueTask(server, logger);
     }
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
-        try {
-            fileConfiguration = new FileConfiguration(dataDirectory);
+        FileConfiguration fileConfiguration = new FileConfiguration(dataDirectory);
 
-            if (fileConfiguration.getNode("queue-delay").getInt() == 0) {
-                fileConfiguration.getNode("queue-delay").setValue(180);
-                fileConfiguration.save();
-            }
-
-            CommandManager commandManager = server.getCommandManager();
-            commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(fileConfiguration));
-
-            queueTask.run(fileConfiguration, this);
-        } catch(Exception exception) {
-            throw new ClientException(String.format("Exception when starting Donation Store plugin: %s", exception.getMessage()));
+        if (fileConfiguration.getInt("queue-delay") == 0) {
+            fileConfiguration.set("queue-delay", 180);
+            fileConfiguration.save();
         }
+
+        CommandManager commandManager = server.getCommandManager();
+        commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(fileConfiguration, version));
+
+        queueTask.start(fileConfiguration, this);
+
+        logger.info(String.format(Logging.enableLog(), version, "Velocity"));
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
-        Log.toConsole("Stopping plugin, bye bye!");
-    }
-
-    public ProxyServer getServer() {
-        return this.server;
+        queueTask.stop();
+        logger.info("Stopping plugin, bye bye!");
     }
 }

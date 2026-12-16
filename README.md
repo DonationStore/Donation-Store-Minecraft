@@ -15,10 +15,10 @@ most of the functionality that is common across all the above plugins is in the 
 |------------|---------------------------------------------------------|---------------------------|
 | Bukkit     | Paper 1.8.8, 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.11, 26.4 | 8                      |
 | BungeeCord | BungeeCord (current build), Waterfall 1.21 (both need Java 17) | 8                         |
-| Velocity   | Velocity 3.5.1 and 4.4.1                                | 17                        |
+| Velocity   | Velocity 3.5.1 and 4.4.1                                | 21                        |
 | Sponge     | SpongeVanilla 1.20.6, 1.21.1, 1.21.4, 1.21.10, 1.21.11 and 26.4 (the last two are release candidates) | 21 |
 
-Sponge for Minecraft 1.12.2 (API 7) and Velocity 1.x are no longer supported. Use an older release of the plugin for those.
+Sponge for Minecraft 1.12.2 (API 7) and Velocity 3.4 and older are no longer supported. Use an older release of the plugin for those.
 
 #### Bukkit: Spigot and Paper
 The plugin supports Spigot and Paper 1.8.8 to 26.4, on the Java version which the server itself needs. Folia is not

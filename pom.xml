@@ -36,7 +36,7 @@
         <maven.compiler.release>8</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <bungeecord.version>1.21-R0.4</bungeecord.version>
-        <velocity.version>3.4.0</velocity.version>
+        <velocity.version>3.5.1</velocity.version>
     </properties>
 
     <dependencyManagement>
@@ -139,14 +139,6 @@
                             <relocation>
                                 <pattern>org.apache.commons.lang3</pattern>
                                 <shadedPattern>net.donationstore.plugin.internal.lang3</shadedPattern>
-                            </relocation>
-                            <relocation>
-                                <pattern>ninja.leaping.configurate</pattern>
-                                <shadedPattern>net.donationstore.plugin.internal.configurate</shadedPattern>
-                            </relocation>
-                            <relocation>
-                                <pattern>com.typesafe.config</pattern>
-                                <shadedPattern>net.donationstore.plugin.internal.hocon</shadedPattern>
                             </relocation>
                         </relocations>
                         <transformers>
