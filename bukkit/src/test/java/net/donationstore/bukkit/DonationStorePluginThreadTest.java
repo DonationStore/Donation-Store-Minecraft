@@ -230,6 +230,7 @@ public class DonationStorePluginThreadTest {
         enableConnected();
         webstoreGate = new CountDownLatch(1);
         ds(player(), "balance");
+        tickUntil(() -> !requests.isEmpty());
 
         enabled = false;
         plugin.onDisable();

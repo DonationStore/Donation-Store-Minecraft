@@ -20,7 +20,8 @@ public class QueueTask {
 
     private final DonationStorePlugin plugin;
 
-    private Settings settings;
+    // Also read by the log callback of the runner, on another thread
+    private volatile Settings settings;
     private BukkitTask timer;
     private QueueRunner queueRunner;
 
@@ -42,7 +43,7 @@ public class QueueTask {
             queueRunner = new QueueRunner(
                     task -> plugin.getServer().getScheduler().callSyncMethod(plugin, Executors.callable(task)).get(),
                     this::execute,
-                    log -> plugin.getLogger().warning(newSettings.redact(log)));
+                    log -> plugin.getLogger().warning(settings.redact(log)));
         }
         settings = newSettings;
 
