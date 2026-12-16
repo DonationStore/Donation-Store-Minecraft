@@ -1,6 +1,7 @@
 package net.donationstore.models;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import net.donationstore.models.response.PackageResponse;
 
 public class Command {
@@ -20,5 +21,6 @@ public class Command {
     public String username;
 
     @JsonProperty("package")
+    @JsonDeserialize(using = MalformedToNullDeserializer.class)
     public PackageResponse packageResponse;
 }

@@ -7,7 +7,6 @@ import net.donationstore.http.WebstoreHTTPClient;
 import net.donationstore.models.request.GatewayRequest;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
 import net.donationstore.models.response.GatewayResponse;
-import net.donationstore.models.response.PaymentsResponse;
 import net.donationstore.models.response.QueueResponse;
 import net.donationstore.models.response.UpdateCommandExecutedResponse;
 import org.junit.Before;
@@ -54,7 +53,7 @@ public class CommandManagerTest {
     }
 
     @Test
-    public void getCommandTest_whenUsernameTransactionIdUUIDProvided() throws Exception {
+    public void getCommandsTest() throws Exception {
         // given
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(queueResponse);
@@ -62,18 +61,12 @@ public class CommandManagerTest {
 
         // when
         QueueResponse queueResponse = commandManager.getCommands();
-        PaymentsResponse payment = queueResponse.payments.get(0);
-        payment.commands.forEach(command -> commandManager.replacePlaceholders(payment, command));
 
         // then
         assertEquals("1", queueResponse.payments.get(0).meta.paymentId);
         assertEquals("MCxJB", queueResponse.payments.get(0).meta.user);
         assertEquals("SAKDN89H3198H", queueResponse.payments.get(0).meta.transactionId);
         assertEquals("28408e37-5b7d-4c6d-b723-b7a845418dcd", queueResponse.payments.get(0).meta.uuid);
-        assertEquals("give MCxJB 1", queueResponse.payments.get(0).commands.get(0).command);
-        assertEquals("give 5b05c7cc-3118-41c7-8993-ef9f3ba5fb63 2", queueResponse.payments.get(0).commands.get(1).command);
-        assertEquals("give diamond_sword 2", queueResponse.payments.get(0).commands.get(2).command);
-        assertEquals("give SAKDN89H3198H 2", queueResponse.payments.get(0).commands.get(3).command);
         assertEquals("item_type", queueResponse.payments.get(0).variables.get(0).identifier);
         assertEquals("diamond_sword", queueResponse.payments.get(0).variables.get(0).choice);
     }

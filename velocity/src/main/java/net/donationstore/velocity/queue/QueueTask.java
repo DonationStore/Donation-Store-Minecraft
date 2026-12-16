@@ -4,13 +4,12 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
-import net.donationstore.models.Command;
+import net.donationstore.models.PurchasedCommand;
 import net.donationstore.velocity.DonationStorePlugin;
 import net.donationstore.velocity.config.FileConfiguration;
 import net.donationstore.velocity.logging.Log;
 
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
@@ -32,7 +31,7 @@ public class QueueTask {
         }).delay(20, TimeUnit.SECONDS).repeat(configuration.getNode("queue-delay").getInt(), TimeUnit.SECONDS).schedule();
     }
 
-    private boolean execute(ProxyServer server, Command command, boolean offlineMode) {
+    private boolean execute(ProxyServer server, PurchasedCommand command, boolean offlineMode) {
         if (command.requireOnline && !getPlayer(server, command, offlineMode).isPresent()) {
             return false;
         }
@@ -48,7 +47,7 @@ public class QueueTask {
         return true;
     }
 
-    private Optional<Player> getPlayer(ProxyServer server, Command command, boolean offlineMode) {
-        return offlineMode ? server.getPlayer(command.username) : server.getPlayer(UUID.fromString(command.uuid));
+    private Optional<Player> getPlayer(ProxyServer server, PurchasedCommand command, boolean offlineMode) {
+        return offlineMode ? server.getPlayer(command.username) : server.getPlayer(command.uuid);
     }
 }
