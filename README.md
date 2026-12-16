@@ -51,6 +51,20 @@ connects it to a fake webstore, and checks that a purchased command runs exactly
     python3 smoke-test/smoke_test.py bukkit --server paper-1.21.11.jar \
         --plugin bukkit/target/donation-store-bukkit-<version>.jar --accept-eula
 
+#### Purchased commands which are not run
+A purchased command is checked before it runs. It is rejected when:
+
+- its id, its text, or a value for one of its placeholders is missing
+- it contains a placeholder such as `{player}` which the webstore did not provide
+- the command is longer than 32500 characters, or a value is longer than 256
+- it contains a control character or a line break
+- a value contains a placeholder, the username contains a space, or the UUID is malformed
+- it needs an online player, and the webstore type is not `ON` or `OFF`
+
+Only the values the command uses are checked. The console shows the id of the command and the reason, without the purchase
+data. The command stays in the webstore queue, and runs on the first poll after it is fixed in the webstore. Other commands
+are not held up. A command whose player is offline, or which does not exist on the server, is tried again on every poll.
+
 #### Download
 You can view the source code here, you can download it and build it yourself. If you would like a pre built version of
 the plugin, you can download it from our website, or you can view our daily builds on Jenkins.

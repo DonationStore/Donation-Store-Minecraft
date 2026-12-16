@@ -2,13 +2,12 @@ package net.donationstore.bungeecord.queue;
 
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
-import net.donationstore.models.Command;
+import net.donationstore.models.PurchasedCommand;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.config.Configuration;
 
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -32,7 +31,7 @@ public class QueueTask {
         }, 1, configuration.getInt("queue_delay"), TimeUnit.SECONDS);
     }
 
-    static boolean execute(ProxyServer proxy, Logger logger, Command command, boolean offlineMode) {
+    static boolean execute(ProxyServer proxy, Logger logger, PurchasedCommand command, boolean offlineMode) {
         if (command.requireOnline && getPlayer(proxy, command, offlineMode) == null) {
             return false;
         }
@@ -50,7 +49,7 @@ public class QueueTask {
         return true;
     }
 
-    private static ProxiedPlayer getPlayer(ProxyServer proxy, Command command, boolean offlineMode) {
-        return offlineMode ? proxy.getPlayer(command.username) : proxy.getPlayer(UUID.fromString(command.uuid));
+    private static ProxiedPlayer getPlayer(ProxyServer proxy, PurchasedCommand command, boolean offlineMode) {
+        return offlineMode ? proxy.getPlayer(command.username) : proxy.getPlayer(command.uuid);
     }
 }

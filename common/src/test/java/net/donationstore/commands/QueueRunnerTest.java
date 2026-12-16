@@ -2,6 +2,7 @@ package net.donationstore.commands;
 
 import net.donationstore.exception.ClientException;
 import net.donationstore.models.Command;
+import net.donationstore.models.PurchasedCommand;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
 import net.donationstore.models.response.PaymentsResponse;
 import net.donationstore.models.response.QueueResponse;
@@ -61,7 +62,7 @@ public class QueueRunnerTest {
         return new QueueRunner(Runnable::run, commandExecutor, logs::add);
     }
 
-    private boolean dispatch(Command command, boolean offlineMode) {
+    private boolean dispatch(PurchasedCommand command, boolean offlineMode) {
         return dispatched.add(command.id);
     }
 
@@ -138,7 +139,7 @@ public class QueueRunnerTest {
         // then
         assertEquals(Collections.singletonList(Arrays.asList(1, 3)), acknowledged);
         assertEquals(1, logs.size());
-        assertTrue(logs.get(0).contains("give 2"));
+        assertTrue(logs.get(0).contains("command 2"));
         assertTrue(logs.get(0).contains("Invalid UUID string"));
     }
 
@@ -192,22 +193,6 @@ public class QueueRunnerTest {
         assertTrue(dispatched.isEmpty());
         assertTrue(acknowledged.isEmpty());
         assertEquals(1, logs.size());
-    }
-
-    @Test
-    public void brokenPlaceholderDoesNotBlockTheOthersTest() throws Exception {
-        // given
-        QueueResponse queueResponse = queue("ON", 1, 2);
-        given(commandManager.getCommands()).willReturn(queueResponse);
-        willThrow(new NullPointerException("username")).given(commandManager)
-                .replacePlaceholders(queueResponse.payments.get(0), queueResponse.payments.get(0).commands.get(0));
-
-        // when
-        runner(this::dispatch).run(commandManager);
-
-        // then
-        assertEquals(Collections.singletonList(2), dispatched);
-        assertEquals(Collections.singletonList(Collections.singletonList(2)), acknowledged);
     }
 
     @Test

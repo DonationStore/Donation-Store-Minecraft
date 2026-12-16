@@ -1,6 +1,10 @@
 package net.donationstore.bungeecord.queue;
 
+import net.donationstore.enums.WebstoreMode;
+import net.donationstore.exception.RejectedCommandException;
 import net.donationstore.models.Command;
+import net.donationstore.models.PurchasedCommand;
+import net.donationstore.models.response.PaymentsResponse;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -55,19 +59,21 @@ public class QueueTaskTest {
         command.uuid = BUYER.toString();
     }
 
-    private boolean execute(boolean offlineMode) {
-        return QueueTask.execute(proxy, logger, command, offlineMode);
+    private boolean execute(boolean offlineMode) throws RejectedCommandException {
+        PurchasedCommand purchasedCommand = PurchasedCommand.from(
+                offlineMode ? WebstoreMode.OFFLINE : WebstoreMode.ONLINE, new PaymentsResponse(), command);
+        return QueueTask.execute(proxy, logger, purchasedCommand, offlineMode);
     }
 
     @Test
-    public void handledCommandIsReportedAsRunTest() {
+    public void handledCommandIsReportedAsRunTest() throws RejectedCommandException {
         given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(true);
 
         assertTrue(execute(false));
     }
 
     @Test
-    public void unknownCommandIsTriedAgainTest() {
+    public void unknownCommandIsTriedAgainTest() throws RejectedCommandException {
         given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(false);
 
         assertFalse(execute(false));
@@ -75,14 +81,14 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void errorInsideTheCommandDoesNotStopTheQueueTest() {
+    public void errorInsideTheCommandDoesNotStopTheQueueTest() throws RejectedCommandException {
         given(pluginManager.dispatchCommand(console, "alert hi")).willThrow(new NoClassDefFoundError("missing"));
 
         assertTrue(execute(false));
     }
 
     @Test
-    public void commandForAPlayerWaitsUntilTheyAreOnlineTest() {
+    public void commandForAPlayerWaitsUntilTheyAreOnlineTest() throws RejectedCommandException {
         command.requireOnline = true;
 
         assertFalse(execute(false));
@@ -91,7 +97,7 @@ public class QueueTaskTest {
     }
 
     @Test
-    public void playerIsFoundByUuidOrByNameInOfflineModeTest() {
+    public void playerIsFoundByUuidOrByNameInOfflineModeTest() throws RejectedCommandException {
         command.requireOnline = true;
         given(pluginManager.dispatchCommand(console, "alert hi")).willReturn(true);
 

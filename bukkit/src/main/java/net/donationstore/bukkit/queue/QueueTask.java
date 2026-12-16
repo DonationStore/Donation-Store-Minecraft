@@ -4,13 +4,12 @@ import net.donationstore.bukkit.DonationStorePlugin;
 import net.donationstore.bukkit.Settings;
 import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
-import net.donationstore.models.Command;
+import net.donationstore.models.PurchasedCommand;
 import org.bukkit.Server;
 import org.bukkit.command.CommandException;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.UUID;
 import java.util.concurrent.Executors;
 
 /**
@@ -61,7 +60,7 @@ public class QueueTask {
         }
     }
 
-    private boolean execute(Command command, boolean offlineMode) {
+    private boolean execute(PurchasedCommand command, boolean offlineMode) {
         if (command.requireOnline && getPlayer(command, offlineMode) == null) {
             return false;
         }
@@ -81,9 +80,9 @@ public class QueueTask {
         return true;
     }
 
-    private Player getPlayer(Command command, boolean offlineMode) {
+    private Player getPlayer(PurchasedCommand command, boolean offlineMode) {
         return offlineMode
                 ? plugin.getServer().getPlayerExact(command.username)
-                : plugin.getServer().getPlayer(UUID.fromString(command.uuid));
+                : plugin.getServer().getPlayer(command.uuid);
     }
 }
