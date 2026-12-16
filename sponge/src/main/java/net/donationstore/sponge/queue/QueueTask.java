@@ -4,32 +4,73 @@ import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
 import net.donationstore.models.PurchasedCommand;
 import net.donationstore.sponge.config.FileConfiguration;
+import net.donationstore.sponge.config.FileConfiguration.Connection;
 import net.donationstore.sponge.logging.Log;
 import org.spongepowered.api.Sponge;
 import org.spongepowered.api.command.exception.CommandException;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
+import org.spongepowered.api.scheduler.ScheduledTask;
 import org.spongepowered.api.scheduler.Task;
 import org.spongepowered.plugin.PluginContainer;
 
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 public class QueueTask {
 
-    public void run(FileConfiguration configuration, PluginContainer pluginContainer) {
-        QueueRunner queueRunner = new QueueRunner(
-                task -> Sponge.server().scheduler().executor(pluginContainer).submit(task).get(),
-                this::execute,
-                Log::toConsole);
+    private final FileConfiguration configuration;
+    private final PluginContainer pluginContainer;
+    private final QueueRunner queueRunner;
 
-        Sponge.asyncScheduler().submit(Task.builder().plugin(pluginContainer).execute(() -> {
-            if (configuration.getString("secret-key") == null || configuration.getString("webstore-api-location") == null) {
-                Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-                Log.toConsole("Use /ds connect");
-            } else {
-                queueRunner.run(new CommandManager(configuration.getString("secret-key"), configuration.getString("webstore-api-location")));
+    private ScheduledTask scheduledTask;
+    private Future<?> serverThreadWork;
+    private boolean stopped;
+
+    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer) {
+        this.configuration = configuration;
+        this.pluginContainer = pluginContainer;
+        this.queueRunner = new QueueRunner(this::runOnServerThread, this::execute, Log::toConsole);
+    }
+
+    public synchronized void start() {
+        scheduledTask = Sponge.asyncScheduler().submit(Task.builder().plugin(pluginContainer).execute(this::poll)
+                .delay(20, TimeUnit.SECONDS).interval(configuration.getInt("queue-delay"), TimeUnit.SECONDS).build());
+    }
+
+    /**
+     * Must be called on the server thread. A poll which is waiting for that thread gives up without running its
+     * commands, so they stay in the queue. A poll which already ran them can still tell the webstore.
+     */
+    public synchronized void stop() {
+        stopped = true;
+        scheduledTask.cancel();
+        if (serverThreadWork != null) {
+            serverThreadWork.cancel(false);
+        }
+    }
+
+    private void poll() {
+        Optional<Connection> connection = configuration.getConnection();
+        if (connection.isPresent()) {
+            queueRunner.run(new CommandManager(connection.get().secretKey(), connection.get().webstoreApiLocation()));
+        } else {
+            Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
+            Log.toConsole("Use /ds connect");
+        }
+    }
+
+    private void runOnServerThread(Runnable task) throws Exception {
+        Future<?> work;
+        synchronized (this) {
+            if (stopped) {
+                throw new CancellationException("The server is stopping");
             }
-        }).delay(20, TimeUnit.SECONDS).interval(configuration.getInt("queue-delay"), TimeUnit.SECONDS).build());
+            work = Sponge.server().scheduler().executor(pluginContainer).submit(task);
+            serverThreadWork = work;
+        }
+        work.get();
     }
 
     private boolean execute(PurchasedCommand command, boolean offlineMode) {

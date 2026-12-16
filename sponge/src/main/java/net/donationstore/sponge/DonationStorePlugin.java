@@ -7,6 +7,7 @@ import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.logging.Log;
 import net.donationstore.sponge.queue.QueueTask;
 import org.spongepowered.api.Server;
+import org.spongepowered.api.Sponge;
 import org.spongepowered.api.command.Command;
 import org.spongepowered.api.config.ConfigDir;
 import org.spongepowered.api.event.Listener;
@@ -25,13 +26,16 @@ public class DonationStorePlugin {
     private final PluginContainer pluginContainer;
 
     private final FileConfiguration fileConfiguration;
+    private final String version;
+    private QueueTask queueTask;
 
     @Inject
     public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
         this.pluginContainer = pluginContainer;
         this.fileConfiguration = new FileConfiguration(configurationDir);
+        this.version = pluginContainer.metadata().version().toString();
 
-        if (fileConfiguration.getInt("queue-delay") == 0) {
+        if (fileConfiguration.getInt("queue-delay") < 1) {
             fileConfiguration.set("queue-delay", 180);
             fileConfiguration.save();
         }
@@ -39,19 +43,26 @@ public class DonationStorePlugin {
 
     @Listener
     public void onRegisterCommands(RegisterCommandEvent<Command.Raw> event) {
-        event.register(pluginContainer, new DonationStoreCommand(fileConfiguration), "ds");
+        event.register(pluginContainer, new DonationStoreCommand(fileConfiguration, version,
+                task -> Sponge.asyncScheduler().executor(pluginContainer).execute(task),
+                task -> Sponge.server().scheduler().executor(pluginContainer).execute(task)), "ds");
     }
 
     @Listener
     public void onServerStart(StartedEngineEvent<Server> event) {
-        Log.toConsole(String.format(Logging.enableLog(), "2.3", "Sponge"));
+        Log.toConsole(String.format(Logging.enableLog(), version, "Sponge"));
 
-        new QueueTask().run(fileConfiguration, pluginContainer);
+        queueTask = new QueueTask(fileConfiguration, pluginContainer);
+        queueTask.start();
     }
 
     @Listener
     public void onServerStop(StoppingEngineEvent<Server> event) {
         Log.toConsole("Stopping plugin, bye bye!");
+        // Missing when the server fails to start
+        if (queueTask != null) {
+            queueTask.stop();
+        }
     }
 
 }
