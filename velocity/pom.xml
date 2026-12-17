@@ -5,12 +5,31 @@
     <parent>
         <artifactId>Donation-Store-Minecraft</artifactId>
         <groupId>net.donationstore</groupId>
-        <version>2.3</version>
+        <version>${revision}</version>
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>donation-store-velocity</artifactId>
-    <version>2.2</version>
+
+    <properties>
+        <!-- Velocity 3.5 needs Java 21, and Velocity 4 needs Java 25 -->
+        <maven.compiler.release>21</maven.compiler.release>
+    </properties>
+
+    <!-- Central comes first, so that only what it lacks is taken from the other repository -->
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>papermc-repo</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+    </repositories>
 
     <dependencies>
         <!-- Velocity -->
@@ -21,20 +40,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Configurate -->
-        <dependency>
-            <groupId>org.spongepowered</groupId>
-            <artifactId>configurate-core</artifactId>
-            <version>3.6</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.spongepowered</groupId>
-            <artifactId>configurate-hocon</artifactId>
-            <version>3.6</version>
-            <scope>compile</scope>
-        </dependency>
-
         <!-- Other -->
         <dependency>
             <groupId>net.donationstore</groupId>
@@ -42,26 +47,43 @@
             <version>${project.parent.version}</version>
             <scope>compile</scope>
         </dependency>
+
+        <!-- Testing -->
         <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jdk8</artifactId>
+            <groupId>net.donationstore</groupId>
+            <artifactId>common</artifactId>
+            <version>${project.parent.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <!-- Writes the version of this module into velocity-plugin.json -->
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>1.6</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                    </execution>
-                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
             </plugin>
         </plugins>
     </build>

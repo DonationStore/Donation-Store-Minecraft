@@ -1,9 +1,28 @@
 name: Donation-Store-Bukkit
-author: Donation Store
-version: 2.2.3
+author: Donation Store, Errite Softworks
+version: '${project.version}'
+# The oldest api-version there is. Newer servers accept it, and older servers ignore it.
+api-version: '1.13'
 main: net.donationstore.bukkit.DonationStorePlugin
 website: https://donationstore.net
 commands:
   ds:
     description: Main command for the Donation Store plugin.
-    usage: /ds
+    usage: /<command> [help | balance | code | currency <player> <currency code> <amount> | status | connect <secret key> <webstore api location> | reload | reset]
+    aliases: [donationstore]
+permissions:
+  donationstore.help:
+    description: Use /ds help
+    default: op
+  donationstore.balance:
+    description: See your own virtual currency balances with /ds balance
+    default: op
+  donationstore.code:
+    description: Create a virtual currency claim code with /ds code
+    default: op
+  donationstore.currency:
+    description: Give virtual currency to a player with /ds currency
+    default: op
+  donationstore.admin:
+    description: Use /ds status and /ds reload, and from the console /ds connect and /ds reset
+    default: op

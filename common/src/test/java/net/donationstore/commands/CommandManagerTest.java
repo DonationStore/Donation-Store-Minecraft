@@ -3,6 +3,7 @@ package net.donationstore.commands;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import net.donationstore.exception.ClientException;
+import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreHTTPClient;
 import net.donationstore.models.request.GatewayRequest;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
@@ -25,7 +26,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 public class CommandManagerTest {
@@ -41,36 +42,36 @@ public class CommandManagerTest {
 
     private ObjectMapper objectMapper;
     private QueueResponse queueResponse;
+    private GatewayRequest request;
     private CommandManager commandManager;
 
     @Before
     public void setup() throws Exception {
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new Jdk8Module());
-        commandManager = new CommandManager("example", "https://example.com");
+        commandManager = new CommandManager("example", "https://example.com", new HttpService());
         ReflectionTestUtils.setField(commandManager, "webstoreHTTPClient", webstoreHTTPClient);
+        request = new GatewayRequest();
+        given(webstoreHTTPClient.buildDefaultRequest(any(), any(), any())).willReturn(request);
         queueResponse = objectMapper.readValue("{\"payments\": [{\"commands\": [{\"command\": \"give {username} 1\", \"id\": 1, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {uuid} 2\", \"id\": 2, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {item_type} 2\", \"id\": 3, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }, {\"command\": \"give {transactionId} 2\", \"id\": 4, \"uuid\": \"5b05c7cc-3118-41c7-8993-ef9f3ba5fb63\", \"username\": \"MCxJB\" }], \"meta\": {\"payment_id\": 1, \"user\": \"MCxJB\", \"transaction_id\": \"SAKDN89H3198H\", \"uuid\": \"28408e37-5b7d-4c6d-b723-b7a845418dcd\"}, \"variables\": [{\"identifier\": \"item_type\", \"choice\": \"diamond_sword\"}]}]}", QueueResponse.class);
     }
 
     @Test
-    public void getCommandTest_whenUsernameTransactionIdUUIDProvided() throws Exception {
+    public void getCommandsTest() throws Exception {
         // given
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(queueResponse);
-        given(commandManager.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(commandManager.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         QueueResponse queueResponse = commandManager.getCommands();
 
         // then
+        assertTrue(request.isRetryable());
         assertEquals("1", queueResponse.payments.get(0).meta.paymentId);
         assertEquals("MCxJB", queueResponse.payments.get(0).meta.user);
         assertEquals("SAKDN89H3198H", queueResponse.payments.get(0).meta.transactionId);
         assertEquals("28408e37-5b7d-4c6d-b723-b7a845418dcd", queueResponse.payments.get(0).meta.uuid);
-        assertEquals("give MCxJB 1", queueResponse.payments.get(0).commands.get(0).command);
-        assertEquals("give 5b05c7cc-3118-41c7-8993-ef9f3ba5fb63 2", queueResponse.payments.get(0).commands.get(1).command);
-        assertEquals("give diamond_sword 2", queueResponse.payments.get(0).commands.get(2).command);
-        assertEquals("give SAKDN89H3198H 2", queueResponse.payments.get(0).commands.get(3).command);
         assertEquals("item_type", queueResponse.payments.get(0).variables.get(0).identifier);
         assertEquals("diamond_sword", queueResponse.payments.get(0).variables.get(0).choice);
     }
@@ -87,12 +88,14 @@ public class CommandManagerTest {
 
         GatewayResponse gatewayResponse = new GatewayResponse();
         gatewayResponse.setBody(objectMapper.readValue("{\"message\": \"Executed commands apart from the following:\", \"commands_not_found\": [2]}", UpdateCommandExecutedResponse.class));
-        given(commandManager.getWebstoreHTTPClient().sendRequest(any(GatewayRequest.class), any(Class.class))).willReturn(gatewayResponse);
+        given(commandManager.getWebstoreHTTPClient().sendRequest(any(), any())).willReturn(gatewayResponse);
 
         // when
         UpdateCommandExecutedResponse updateCommandExecutedResponse = commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);
 
         // then
+        assertTrue(request.isRetryable());
+        assertTrue(request.isEmptyResponseAllowed());
         assertTrue(updateCommandExecutedResponse.getCommandsNotFound().isPresent());
         assertEquals(Integer.valueOf(2), updateCommandExecutedResponse.getCommandsNotFound().get().get(0));
         assertEquals("Executed commands apart from the following:", updateCommandExecutedResponse.getMessage());

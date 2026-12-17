@@ -1,80 +1,41 @@
 package net.donationstore.bukkit.queue;
 
-import net.donationstore.commands.CommandManager;
-import net.donationstore.models.request.UpdateCommandExecutedRequest;
-import net.donationstore.models.response.PaymentsResponse;
-import net.donationstore.models.response.QueueResponse;
-import net.donationstore.bukkit.logging.Log;
-import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.configuration.file.FileConfiguration;
+import net.donationstore.bukkit.DonationStorePlugin;
+import net.donationstore.commands.QueueRunner;
+import net.donationstore.models.PurchasedCommand;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
-import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
 
+/**
+ * Polls the webstore on another thread, and runs the purchased commands on the server thread.
+ */
 public class QueueTask {
 
-    private CommandManager commandManager;
+    private final DonationStorePlugin plugin;
 
-    public void run(FileConfiguration config, Plugin plugin) {
-        Bukkit.getServer().getScheduler().runTaskTimerAsynchronously(plugin, new Runnable() {
-            public void run() {
-                if (config.getString("secret_key") == null || config.getString("webstore_api_location") == null) {
-                    Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-                    Log.toConsole("Use /ds connect");
-                } else {
-                    commandManager = new CommandManager(config.getString("secret_key"), config.getString("webstore_api_location"));
-                    try {
-                        UpdateCommandExecutedRequest updateCommandExecutedRequest = new UpdateCommandExecutedRequest();
-
-                        QueueResponse queueResponse = commandManager.getCommands();
-
-                        for(PaymentsResponse payment: queueResponse.payments) {
-                            for(net.donationstore.models.Command command: payment.commands) {
-
-                                Player player;
-
-                                if (queueResponse.webstore.webstoreType.equals("OFF")) {
-                                    player = Bukkit.getPlayerExact(command.username);
-                                } else {
-                                    player = Bukkit.getPlayer(UUID.fromString(command.uuid));
-                                }
-
-                                boolean canExecuteCommand = false;
-
-                                if (command.requireOnline) {
-                                    if (player != null) {
-                                        canExecuteCommand = true;
-                                    }
-                                } else {
-                                    canExecuteCommand = true;
-                                }
-
-                                if(canExecuteCommand) {
-                                    Bukkit.getServer().getScheduler().runTask(plugin, new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            runCommand(command.command);
-                                        }
-                                    });
-                                    updateCommandExecutedRequest.getCommands().add(command.id);
-                                }
-                            }
-                        }
-                        commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);
-                    } catch(Exception e) {
-                        Log.toConsole(e.getMessage());
-                        Log.toConsole(e.getCause().toString());
-                        Log.toConsole(e.getStackTrace().toString());
-                    }
-                }
-            }
-        }, 1, config.getInt("queue_delay") * 20);
-        // 4800
+    public QueueTask(DonationStorePlugin plugin) {
+        this.plugin = plugin;
     }
 
-    public void runCommand(String command) {
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), command);
+    public QueueRunner createRunner(BiConsumer<Level, String> log) {
+        return new QueueRunner(
+                task -> plugin.getServer().getScheduler().callSyncMethod(plugin, Executors.callable(task)).get(),
+                (command, offlineMode) -> getPlayer(command, offlineMode) != null,
+                command -> plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command.command),
+                plugin.getDataFolder().toPath(),
+                log);
+    }
+
+    public Runnable schedule(Runnable task, int delaySeconds) {
+        return plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, task, delaySeconds * 20L)::cancel;
+    }
+
+    private Player getPlayer(PurchasedCommand command, boolean offlineMode) {
+        return offlineMode
+                ? plugin.getServer().getPlayerExact(command.username)
+                : plugin.getServer().getPlayer(command.uuid);
     }
 }

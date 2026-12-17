@@ -1,76 +1,85 @@
 package net.donationstore.sponge.queue;
 
-import net.donationstore.commands.CommandManager;
-import net.donationstore.models.request.UpdateCommandExecutedRequest;
-import net.donationstore.models.response.PaymentsResponse;
-import net.donationstore.models.response.QueueResponse;
-import net.donationstore.sponge.config.FileConfiguration;
-import net.donationstore.sponge.logging.Log;
+import net.donationstore.commands.QueueRunner;
+import net.donationstore.models.PurchasedCommand;
+import net.kyori.adventure.text.Component;
 import org.spongepowered.api.Sponge;
-import org.spongepowered.api.entity.living.player.Player;
-import org.spongepowered.api.plugin.PluginContainer;
-import org.spongepowered.api.scheduler.SpongeExecutorService;
+import org.spongepowered.api.command.CommandResult;
+import org.spongepowered.api.command.exception.CommandException;
+import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 import org.spongepowered.api.scheduler.Task;
+import org.spongepowered.plugin.PluginContainer;
 
+import java.nio.file.Path;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
 
 public class QueueTask {
 
-    private Task.Builder taskBuilder;
+    private final PluginContainer pluginContainer;
+    private final Path configurationDir;
 
-    public QueueTask() {
-        taskBuilder = Task.builder();
+    private Future<?> serverThreadWork;
+    private boolean stopped;
+
+    public QueueTask(PluginContainer pluginContainer, Path configurationDir) {
+        this.pluginContainer = pluginContainer;
+        this.configurationDir = configurationDir;
     }
 
-    public void run(FileConfiguration configuration, PluginContainer pluginContainer) {
-        taskBuilder.execute(() -> {
-            if (configuration.getNode("secret-key").getValue() == null || configuration.getNode("webstore-api-location").getValue() == null) {
-                Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-                Log.toConsole("Use /ds connect");
-            } else {
-                CommandManager commandManager = new CommandManager(configuration.getNode("secret-key").getString(), configuration.getNode("webstore-api-location").getString());
-                SpongeExecutorService syncExecutor = Sponge.getScheduler().createSyncExecutor(pluginContainer);
+    public QueueRunner createRunner(BiConsumer<Level, String> log) {
+        return new QueueRunner(this::runOnServerThread,
+                (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
+                this::dispatch,
+                configurationDir,
+                log);
+    }
 
-                try {
-                    UpdateCommandExecutedRequest updateCommandExecutedRequest = new UpdateCommandExecutedRequest();
+    public Runnable schedule(Runnable task, int delaySeconds) {
+        return Sponge.asyncScheduler().submit(Task.builder().plugin(pluginContainer).execute(task)
+                .delay(delaySeconds, TimeUnit.SECONDS).build())::cancel;
+    }
 
-                    QueueResponse queueResponse = commandManager.getCommands();
+    /**
+     * Must be called on the server thread. A poll which is waiting for that thread gives up without running its
+     * commands, so they stay in the queue. A poll which already ran them can still tell the webstore.
+     */
+    public synchronized void stop() {
+        stopped = true;
+        if (serverThreadWork != null) {
+            serverThreadWork.cancel(false);
+        }
+    }
 
-                    for(PaymentsResponse payment: queueResponse.payments) {
-                        for(net.donationstore.models.Command command: payment.commands) {
-
-                            Optional<Player> player;
-
-                            if (queueResponse.webstore.webstoreType.equals("OFF")) {
-                                player = Sponge.getServer().getPlayer(command.username);
-                            } else {
-                                player = Sponge.getServer().getPlayer(UUID.fromString(command.uuid));
-                            }
-
-                            boolean canExecuteCommand = false;
-
-                            if (command.requireOnline) {
-                                if (player.isPresent()) {
-                                    canExecuteCommand = true;
-                                }
-                            } else {
-                                canExecuteCommand = true;
-                            }
-
-                            if (canExecuteCommand) {
-                                syncExecutor.submit(() -> Sponge.getCommandManager().process(Sponge.getServer().getConsole(), command.command));
-                                updateCommandExecutedRequest.getCommands().add(command.id);
-                            }
-
-                        }
-                    }
-                    commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);
-                } catch(Exception e) {
-                    Log.toConsole(e.getMessage());
-                }
+    private void runOnServerThread(Runnable task) throws Exception {
+        Future<?> work;
+        synchronized (this) {
+            if (stopped) {
+                throw new CancellationException("The server is stopping");
             }
-        }).async().delay(20, TimeUnit.SECONDS).interval(configuration.getNode("queue-delay").getInt(), TimeUnit.SECONDS).submit(pluginContainer);
+            work = Sponge.server().scheduler().executor(pluginContainer).submit(task);
+            serverThreadWork = work;
+        }
+        work.get();
+    }
+
+    private boolean dispatch(PurchasedCommand command) throws CommandException {
+        if (!Sponge.server().commandManager().commandMapping(command.command.split(" ")[0]).isPresent()) {
+            return false;
+        }
+
+        CommandResult result = Sponge.server().commandManager().process(Sponge.systemSubject(), command.command);
+        if (!result.isSuccess()) {
+            throw new CommandException(result.errorMessage().orElse(Component.text("The command reported a failure")));
+        }
+        return true;
+    }
+
+    private Optional<ServerPlayer> getPlayer(PurchasedCommand command, boolean offlineMode) {
+        return offlineMode ? Sponge.server().player(command.username) : Sponge.server().player(command.uuid);
     }
 }

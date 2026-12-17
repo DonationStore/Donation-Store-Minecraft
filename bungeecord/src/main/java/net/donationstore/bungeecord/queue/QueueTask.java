@@ -1,73 +1,46 @@
 package net.donationstore.bungeecord.queue;
 
-import net.donationstore.bungeecord.logging.Log;
-import net.donationstore.commands.CommandManager;
-import net.donationstore.models.request.UpdateCommandExecutedRequest;
-import net.donationstore.models.response.PaymentsResponse;
-import net.donationstore.models.response.QueueResponse;
+import net.donationstore.commands.QueueRunner;
+import net.donationstore.models.PurchasedCommand;
+import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.config.Configuration;
 
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
 
 public class QueueTask {
 
-    private CommandManager commandManager;
+    private final Plugin plugin;
 
-    public void run(Configuration configuration, Plugin plugin) {
-        plugin.getProxy().getScheduler().schedule(plugin, new Runnable() {
-            @Override
-            public void run() {
-                if (configuration.getString("secret_key").isEmpty() || configuration.getString("webstore_api_location").isEmpty()) {
-                    Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-                    Log.toConsole("Use /ds connect");
-                } else {
-                    commandManager = new CommandManager(configuration.getString("secret_key"), configuration.getString("webstore_api_location"));
-
-                    try {
-                        UpdateCommandExecutedRequest updateCommandExecutedRequest = new UpdateCommandExecutedRequest();
-
-                        QueueResponse queueResponse = commandManager.getCommands();
-
-                        for(PaymentsResponse payment: queueResponse.payments) {
-                            for(net.donationstore.models.Command command: payment.commands) {
-
-                                ProxiedPlayer player;
-
-                                if (queueResponse.webstore.webstoreType.equals("OFF")) {
-                                    player = plugin.getProxy().getPlayer(command.username);
-                                } else {
-                                    player = plugin.getProxy().getPlayer(UUID.fromString(command.uuid));
-                                }
-
-                                boolean canExecuteCommand = false;
-
-                                if (command.requireOnline) {
-                                    if (player != null) {
-                                        canExecuteCommand = true;
-                                    }
-                                } else {
-                                    canExecuteCommand = true;
-                                }
-
-                                if(canExecuteCommand) {
-                                    runCommand(plugin, command.command);
-                                    updateCommandExecutedRequest.getCommands().add(command.id);
-                                }
-                            }
-                        }
-                        commandManager.updateCommandsToExecuted(updateCommandExecutedRequest);
-                    } catch(Exception e) {
-                        Log.toConsole(e.getMessage());
-                    }
-                }
-            }
-        }, 1, configuration.getInt("queue_delay"), TimeUnit.SECONDS);
+    public QueueTask(Plugin plugin) {
+        this.plugin = plugin;
     }
 
-    public void runCommand(Plugin plugin, String command) {
-        plugin.getProxy().getPluginManager().dispatchCommand(plugin.getProxy().getConsole(), command);
+    public QueueRunner createRunner(BiConsumer<Level, String> log) {
+        // A proxy has no main thread
+        return new QueueRunner(Runnable::run,
+                (command, offlineMode) -> isOnline(plugin.getProxy(), command, offlineMode),
+                command -> dispatch(plugin.getProxy(), command),
+                plugin.getDataFolder().toPath(),
+                log);
+    }
+
+    public Runnable schedule(Runnable task, int delaySeconds) {
+        return plugin.getProxy().getScheduler().schedule(plugin, task, delaySeconds, TimeUnit.SECONDS)::cancel;
+    }
+
+    static boolean isOnline(ProxyServer proxy, PurchasedCommand command, boolean offlineMode) {
+        return getPlayer(proxy, command, offlineMode) != null;
+    }
+
+    static boolean dispatch(ProxyServer proxy, PurchasedCommand command) {
+        // BungeeCord logs an exception thrown by the command itself, and reports the command as handled
+        return proxy.getPluginManager().dispatchCommand(proxy.getConsole(), command.command);
+    }
+
+    private static ProxiedPlayer getPlayer(ProxyServer proxy, PurchasedCommand command, boolean offlineMode) {
+        return offlineMode ? proxy.getPlayer(command.username) : proxy.getPlayer(command.uuid);
     }
 }

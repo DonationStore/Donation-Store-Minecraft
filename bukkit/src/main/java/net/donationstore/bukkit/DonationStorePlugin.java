@@ -1,72 +1,64 @@
 package net.donationstore.bukkit;
 
-import net.donationstore.logging.Logging;
-
 import net.donationstore.bukkit.command.CommandHandler;
-import net.donationstore.bukkit.logging.Log;
 import net.donationstore.bukkit.queue.QueueTask;
-import org.bukkit.Bukkit;
+import net.donationstore.config.ConfigFile;
+import net.donationstore.logging.Logging;
+import net.donationstore.service.PollingService;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Everything in this class runs on the server thread.
+ */
 public class DonationStorePlugin extends JavaPlugin {
 
-    private Plugin plugin;
-    private QueueTask queueTask;
-    private FileConfiguration config;
+    private PollingService pollingService;
     private CommandHandler commandHandler;
 
     @Override
     public void onEnable() {
+        getLogger().info(String.format(Logging.enableLog(), getDescription().getVersion(), "Bukkit"));
 
-        plugin = this;
+        // Not Bukkit's own configuration, because that is not thread-safe
+        ConfigFile configFile = new ConfigFile(getDataFolder().toPath().resolve("config.yml"), ConfigFile.Format.YAML,
+                DonationStorePlugin::parse, getLogger()::warning);
+        QueueTask queueTask = new QueueTask(this);
 
-        Log.toConsole(String.format(Logging.enableLog(), "Bukkit", "v2.3"));
+        pollingService = new PollingService(configFile, queueTask::schedule, queueTask::createRunner, getLogger()::log);
+        commandHandler = new CommandHandler(this, pollingService);
 
-        config = plugin.getConfig();
-
-        config.options().copyDefaults();
-
-        if (config.getInt("queue_delay") == 0) {
-            config.set("queue_delay", 180);
-        }
-
-        saveConfig();
-
-        queueTask = new QueueTask();
-        commandHandler = new CommandHandler();
-
-        queueTask.run(config, plugin);
-
+        pollingService.start();
     }
 
-    public void runCommand(String command) {
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), command);
+    private static Map<String, Object> parse(String text) throws InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(text);
+        return yaml.getValues(false);
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-
-        if(command.getName().equalsIgnoreCase("ds")) {
-
-            if (args.length == 0) {
-                Log.send(sender, "Webstore and Helpdesk for Game Servers");
-                Log.send(sender, "Bukkit Plugin - Version 2.3");
-                Log.send(sender, "https://donationstore.net");
-                Log.send(sender, "Type /ds help for command information");
-            } else {
-                commandHandler.handleCommand(config, command, sender, plugin, args);
-            }
-        }
-
+        commandHandler.handleCommand(sender, args);
         return true;
     }
 
     @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        // Null makes the server suggest the names of online players
+        return args.length > 1 ? null : commandHandler.complete(sender, args);
+    }
+
+    @Override
     public void onDisable() {
-        Log.toConsole("Stopping plugin, bye bye!");
+        pollingService.close(0);
+        commandHandler.close();
+        getLogger().info("Stopping plugin, bye bye!");
     }
 }

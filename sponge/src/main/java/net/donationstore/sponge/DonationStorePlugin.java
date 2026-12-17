@@ -1,71 +1,93 @@
 package net.donationstore.sponge;
 
 import com.google.inject.Inject;
+import net.donationstore.commands.CommandService;
+import net.donationstore.config.ConfigFile;
 import net.donationstore.logging.Logging;
+import net.donationstore.service.PollingService;
 import net.donationstore.sponge.commands.DonationStoreCommand;
-import net.donationstore.sponge.config.FileConfiguration;
 import net.donationstore.sponge.logging.Log;
 import net.donationstore.sponge.queue.QueueTask;
-import org.slf4j.Logger;
+import org.spongepowered.api.Server;
 import org.spongepowered.api.Sponge;
-import org.spongepowered.api.command.spec.CommandSpec;
+import org.spongepowered.api.command.Command;
 import org.spongepowered.api.config.ConfigDir;
 import org.spongepowered.api.event.Listener;
-import org.spongepowered.api.event.game.state.GamePreInitializationEvent;
-import org.spongepowered.api.event.game.state.GameStartedServerEvent;
-import org.spongepowered.api.event.game.state.GameStoppedEvent;
-import org.spongepowered.api.plugin.Plugin;
-import org.spongepowered.api.plugin.PluginContainer;
-import org.spongepowered.api.plugin.PluginManager;
+import org.spongepowered.api.event.lifecycle.RegisterCommandEvent;
+import org.spongepowered.api.event.lifecycle.StartedEngineEvent;
+import org.spongepowered.api.event.lifecycle.StoppingEngineEvent;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.hocon.HoconConfigurationLoader;
+import org.spongepowered.plugin.PluginContainer;
+import org.spongepowered.plugin.builtin.jvm.Plugin;
 
+import java.io.BufferedReader;
+import java.io.StringReader;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
-@Plugin(id = "donationstore", name = "Donation Store", version = "2.3", description = "The Sponge Plugin for Donation Store webstores")
+// The name, version and description are in META-INF/sponge_plugins.json
+@Plugin("donationstore")
 public class DonationStorePlugin {
 
-    @Inject
-    @ConfigDir(sharedRoot = false)
-    private Path configurationDir;
+    private final PluginContainer pluginContainer;
 
-    @Inject
-    private Logger logger;
+    private final Path configurationDir;
+    private final String version;
 
-    @Inject
-    private PluginContainer pluginContainer;
-
+    // A game client can start more than one server, and each gets its own. Missing when the server failed to start.
     private QueueTask queueTask;
+    private PollingService pollingService;
+    private CommandService commandService;
 
-    private FileConfiguration fileConfiguration;
+    @Inject
+    public DonationStorePlugin(PluginContainer pluginContainer, @ConfigDir(sharedRoot = false) Path configurationDir) {
+        this.pluginContainer = pluginContainer;
+        this.configurationDir = configurationDir;
+        this.version = pluginContainer.metadata().version().toString();
+    }
 
-    private ArrayList<CommandSpec> commandSpecs;
-
-    private PluginManager pluginManager = Sponge.getPluginManager();
+    private static Map<String, Object> parse(String text) throws ConfigurateException {
+        ConfigurationNode hocon = HoconConfigurationLoader.builder()
+                .source(() -> new BufferedReader(new StringReader(text))).build().load();
+        Map<String, Object> values = new HashMap<>();
+        hocon.childrenMap().forEach((key, node) -> values.put(key.toString(), node.raw()));
+        return values;
+    }
 
     @Listener
-    public void onGamePreInitializationEvent(GamePreInitializationEvent event) {
-        fileConfiguration = new FileConfiguration(configurationDir);
-
-        if (fileConfiguration.getNode("queue-delay").getInt() == 0) {
-            fileConfiguration.getNode("queue-delay").setValue(180);
-            fileConfiguration.save();
+    public void onRegisterCommands(RegisterCommandEvent<Command.Raw> event) {
+        // Commands may be registered again while the server runs
+        if (commandService == null) {
+            ConfigFile configFile = new ConfigFile(configurationDir.resolve("config.conf"), ConfigFile.Format.HOCON,
+                    DonationStorePlugin::parse, Log::toConsole);
+            queueTask = new QueueTask(pluginContainer, configurationDir);
+            pollingService = new PollingService(configFile, queueTask::schedule, queueTask::createRunner,
+                    (level, message) -> Log.toConsole(message));
+            commandService = pollingService.createCommandService(
+                    task -> Sponge.server().scheduler().executor(pluginContainer).execute(task));
         }
-
-        queueTask = new QueueTask();
+        event.register(pluginContainer, new DonationStoreCommand(commandService, version), "ds");
     }
 
     @Listener
-    public void onServerStart(GameStartedServerEvent event) {
-        logger.info(String.format(Logging.enableLog(), "Sponge", "v2.3"));
+    public void onServerStart(StartedEngineEvent<Server> event) {
+        Log.toConsole(String.format(Logging.enableLog(), version, "Sponge"));
 
-        Sponge.getCommandManager().register(pluginContainer, new DonationStoreCommand(fileConfiguration), "ds");
-
-        queueTask.run(fileConfiguration, pluginContainer);
+        pollingService.start();
     }
 
     @Listener
-    public void onServerStop(GameStoppedEvent event) {
+    public void onServerStop(StoppingEngineEvent<Server> event) {
         Log.toConsole("Stopping plugin, bye bye!");
+        if (commandService != null) {
+            pollingService.close(0);
+            queueTask.stop();
+            commandService.close();
+            commandService = null;
+        }
     }
 
 }

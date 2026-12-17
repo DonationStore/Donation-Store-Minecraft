@@ -12,6 +12,8 @@ public class GatewayRequest {
     private Object body;
     private HttpMethod method;
     private Map<String, String> headers;
+    private boolean retryable;
+    private boolean emptyResponseAllowed;
 
     public URI getUri() {
         return uri;
@@ -47,5 +49,25 @@ public class GatewayRequest {
 
     public void setHeaders(Map<String, String> headers) {
         this.headers = headers;
+    }
+
+    public boolean isRetryable() {
+        return retryable;
+    }
+
+    /**
+     * Only for a request which may reach the webstore twice, and which does not block the thread of a player
+     * or of the server while it waits for the next attempt.
+     */
+    public void setRetryable(boolean retryable) {
+        this.retryable = retryable;
+    }
+
+    public boolean isEmptyResponseAllowed() {
+        return emptyResponseAllowed;
+    }
+
+    public void setEmptyResponseAllowed(boolean emptyResponseAllowed) {
+        this.emptyResponseAllowed = emptyResponseAllowed;
     }
 }

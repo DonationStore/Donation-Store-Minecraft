@@ -1,0 +1,7 @@
+{
+  "id": "donationstore",
+  "name": "Donation-Store-Velocity",
+  "version": "${project.version}",
+  "authors": ["Donation Store"],
+  "main": "net.donationstore.velocity.DonationStorePlugin"
+}

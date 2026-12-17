@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build (JDK ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [21, 25]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          # Maven Central often answers GitHub runners with 429. A release still downloads everything again.
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'maven' || '' }}
+      - name: Build and test
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Report coverage
+        run: |
+          {
+            echo '| Module | Branches | Lines |'
+            echo '|---|---|---|'
+            for module in common bukkit bungeecord velocity sponge; do
+              awk -F, -v module="$module" '
+                NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
+                END { printf "| %s | %.0f%% | %.0f%% |\n", module, 100 * bc / (bm + bc), 100 * lc / (lm + lc) }
+              ' "$module/target/site/jacoco/jacoco.csv"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check that the build leaves the worktree clean
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - name: Check that a second build gives the same plugins
+        run: |
+          sha256sum ./*/target/donation-store-*.jar > "$RUNNER_TEMP/SHA256SUMS"
+          mvn --batch-mode --no-transfer-progress clean package -DskipTests
+          sha256sum --check "$RUNNER_TEMP/SHA256SUMS"
+      - name: Collect the plugins and their SBOMs
+        run: |
+          mkdir plugins
+          for module in bukkit bungeecord velocity sponge; do
+            cp "$module"/target/donation-store-*.jar plugins
+            cp "$module/target/bom.json" "plugins/$module.cdx.json"
+          done
+      - name: Scan the bundled libraries for known vulnerabilities
+        run: |
+          docker run --rm --volume "$PWD/plugins:/plugins:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            scan source --recursive /plugins
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.java == 21
+        with:
+          name: plugins
+          path: plugins
+          if-no-files-found: error
+
+  smoke:
+    name: Smoke (${{ matrix.server }} ${{ matrix.version }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported version of each server, on the oldest Java it runs on
+        include:
+          - { plugin: bukkit, server: paper, version: 1.8.8, java: 8 }
+          - { plugin: bukkit, server: paper, version: 1.21.11, java: 21 }
+          - { plugin: bukkit, server: paper, version: '26.4', java: 25 }
+          - { plugin: bungeecord, server: waterfall, version: '1.21', java: 17 }
+          - { plugin: bungeecord, server: bungeecord, version: latest, java: 17 }
+          - { plugin: velocity, server: velocity, version: 3.5.1, java: 21 }
+          - { plugin: velocity, server: velocity, version: 4.4.1, java: 25 }
+          - { plugin: sponge, server: spongevanilla, version: 1.20.6, java: 21 }
+          - { plugin: sponge, server: spongevanilla, version: '26.4', java: 25 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugins
+          path: plugins
+      - name: Download the server
+        run: smoke-test/download_server.sh ${{ matrix.server }} ${{ matrix.version }} server.jar
+      - name: Run the plugin on the server
+        run: |
+          python3 smoke-test/smoke_test.py ${{ matrix.plugin }} --server server.jar \
+            --plugin plugins/donation-store-${{ matrix.plugin }}-*.jar --accept-eula --log server.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: server-log-${{ matrix.server }}-${{ matrix.version }}
+          path: server.log
+          if-no-files-found: ignore
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugins
+          path: plugins
+      - name: Check that all four plugins have the version of the tag
+        working-directory: plugins
+        run: |
+          for plugin in bukkit bungeecord velocity sponge; do
+            test -f "donation-store-$plugin-${GITHUB_REF_NAME#v}.jar"
+          done
+          sha256sum -- * > SHA256SUMS
+      # Links each plugin to this commit and this run
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: plugins/*.jar
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" plugins/* --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "Built from $GITHUB_SHA.
+
+          - [Test results]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          - [Supported server versions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#supported-versions)"

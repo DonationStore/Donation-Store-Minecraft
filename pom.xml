@@ -6,7 +6,7 @@
 
     <groupId>net.donationstore</groupId>
     <artifactId>Donation-Store-Minecraft</artifactId>
-    <version>2.3</version>
+    <version>${revision}</version>
     <packaging>pom</packaging>
     <modules>
         <module>bungeecord</module>
@@ -14,36 +14,19 @@
         <module>bukkit</module>
         <module>sponge</module>
         <module>common</module>
+        <module>jar-check</module>
     </modules>
 
-    <repositories>
-        <repository>
-            <id>oss-sonatype-snapshots</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots/</url>
-        </repository>
-        <repository>
-            <id>spigot-repo</id>
-            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-        </repository>
-        <repository>
-            <id>bungeecord-repo</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-        </repository>
-        <repository>
-            <id>velocity-repo</id>
-            <url>https://repo.velocitypowered.com/snapshots/</url>
-        </repository>
-        <repository>
-            <id>sponge-repo</id>
-            <name>Sponge Maven Repository</name>
-            <url>https://repo.spongepowered.org/maven</url>
-        </repository>
-    </repositories>
-
     <properties>
-        <bungeecord.version>1.14-SNAPSHOT</bungeecord.version>
-        <velocity.version>1.0.0-SNAPSHOT</velocity.version>
-        <logback.version>1.2.3</logback.version>
+        <!-- The only place that sets the release version. Change the timestamp with it. -->
+        <revision>2.6.0</revision>
+        <project.build.outputTimestamp>2026-12-16T00:00:00Z</project.build.outputTimestamp>
+        <maven.compiler.release>8</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <bungeecord.version>1.21-R0.4</bungeecord.version>
+        <velocity.version>3.5.1</velocity.version>
+        <!-- The build fails when the tests of a module cover a smaller share of its branches. -->
+        <coverage.minimum>0.80</coverage.minimum>
     </properties>
 
     <dependencyManagement>
@@ -52,7 +35,7 @@
             <dependency>
                 <groupId>com.squareup.okhttp3</groupId>
                 <artifactId>okhttp</artifactId>
-                <version>4.4.1</version>
+                <version>4.12.1</version>
             </dependency>
 
             <!-- BungeeCord -->
@@ -62,12 +45,6 @@
                 <version>${bungeecord.version}</version>
                 <type>jar</type>
             </dependency>
-            <dependency>
-                <groupId>net.md-5</groupId>
-                <artifactId>bungeecord-api</artifactId>
-                <version>${bungeecord.version}</version>
-                <type>javadoc</type>
-            </dependency>
 
             <!-- Velocity -->
             <dependency>
@@ -76,70 +53,219 @@
                 <version>${velocity.version}</version>
                 <type>jar</type>
             </dependency>
-            <dependency>
-                <groupId>com.velocitypowered</groupId>
-                <artifactId>velocity-api</artifactId>
-                <version>${velocity.version}</version>
-                <type>javadoc</type>
-            </dependency>
 
             <!-- Sponge -->
             <dependency>
                 <groupId>org.spongepowered</groupId>
                 <artifactId>spongeapi</artifactId>
-                <version>7.1.0</version>
+                <version>11.0.0</version>
                 <type>jar</type>
+            </dependency>
+
+            <!-- OkHttp and Okio ask for different Kotlin versions -->
+            <dependency>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-bom</artifactId>
+                <version>1.9.25</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <!-- Util -->
             <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>2.10.4</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.datatype</groupId>
-                <artifactId>jackson-datatype-jdk8</artifactId>
-                <version>2.10.3</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-lang3</artifactId>
-                <version>3.5</version>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>2.21.10</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <!-- Testing -->
             <dependency>
                 <groupId>junit</groupId>
                 <artifactId>junit</artifactId>
-                <version>4.13</version>
+                <version>4.13.2</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.springframework</groupId>
                 <artifactId>spring-test</artifactId>
-                <version>5.2.3.RELEASE</version>
+                <version>7.0.11</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.mockito</groupId>
-                <artifactId>mockito-all</artifactId>
-                <version>1.10.19</version>
+                <artifactId>mockito-core</artifactId>
+                <version>5.20.0</version>
                 <scope>test</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Maven picks these versions itself when they are not set, so the jars would depend on
+                     the Maven version. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
+                </plugin>
+                <!-- Used by every platform module. Writes target/bom.json, which lists the bundled libraries
+                     and their licenses. -->
+                <plugin>
+                    <groupId>org.cyclonedx</groupId>
+                    <artifactId>cyclonedx-maven-plugin</artifactId>
+                    <version>2.9.3</version>
+                    <configuration>
+                        <includeProvidedScope>false</includeProvidedScope>
+                        <outputFormat>json</outputFormat>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>makeBom</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <!-- Used by every platform module. Bundled libraries are relocated so that they cannot
+                     clash with the copies shipped by the server or by other plugins. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.2</version>
+                    <configuration>
+                        <createDependencyReducedPom>false</createDependencyReducedPom>
+                        <relocations>
+                            <relocation>
+                                <pattern>com.fasterxml.jackson</pattern>
+                                <shadedPattern>net.donationstore.plugin.internal.jackson</shadedPattern>
+                            </relocation>
+                            <relocation>
+                                <pattern>okhttp3</pattern>
+                                <shadedPattern>net.donationstore.plugin.internal.okhttp3</shadedPattern>
+                            </relocation>
+                            <relocation>
+                                <pattern>okio</pattern>
+                                <shadedPattern>net.donationstore.plugin.internal.okio</shadedPattern>
+                            </relocation>
+                            <relocation>
+                                <pattern>kotlin</pattern>
+                                <shadedPattern>net.donationstore.plugin.internal.kotlin</shadedPattern>
+                            </relocation>
+                        </relocations>
+                        <transformers>
+                            <!-- Also relocates META-INF/services. Sponge reads those as module exports. -->
+                            <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                        </transformers>
+                        <artifactSet>
+                            <excludes>
+                                <!-- Compile time annotations -->
+                                <exclude>org.jetbrains:annotations</exclude>
+                            </excludes>
+                        </artifactSet>
+                        <filters>
+                            <filter>
+                                <artifact>*:*</artifact>
+                                <excludes>
+                                    <exclude>module-info.class</exclude>
+                                    <!-- Newer Java variants. Shade does not relocate them, and the JVM ignores them in
+                                         a jar without a Multi-Release manifest entry. -->
+                                    <exclude>META-INF/versions/**</exclude>
+                                    <exclude>META-INF/maven/**</exclude>
+                                    <!-- Annotations only. "native" is not a legal package name in a Java module,
+                                         which stops Sponge for Minecraft 1.21 and later from starting. -->
+                                    <exclude>kotlin/native/**</exclude>
+                                </excludes>
+                            </filter>
+                        </filters>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>shade</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[21,)</version>
+                                </requireJavaVersion>
+                                <dependencyConvergence/>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.2</version>
-                <configuration>
-                    <source>8</source>
-                    <target>8</target>
-                </configuration>
+                <version>3.16.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.7.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>coverage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <limits>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <minimum>${coverage.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
