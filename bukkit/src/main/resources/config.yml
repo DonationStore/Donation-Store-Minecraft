@@ -1,9 +1,0 @@
-# Run "/ds connect <secret_key> <webstore_api_location>" from the console to fill in the first two settings.
-# After editing this file by hand, run "/ds reload".
-
-# Keep this key private. Anyone who has it can act as your server.
-secret_key: ''
-webstore_api_location: ''
-
-# Seconds between two checks for purchased packages. 180 is used when this is not above 0.
-queue_delay: 180

@@ -1,7 +1,9 @@
 package net.donationstore.commands;
 
+import net.donationstore.config.PluginConfig;
 import net.donationstore.enums.CommandType;
 import net.donationstore.enums.HttpMethod;
+import net.donationstore.exception.ClientException;
 import net.donationstore.exception.InvalidCommandUseException;
 import net.donationstore.http.WebstoreConnection;
 import net.donationstore.models.response.InformationResponse;
@@ -19,11 +21,15 @@ public class ConnectCommand extends Command {
 
     @Override
     public WebstoreConnection selectConnection(WebstoreConnection current, List<String> arguments) {
-        WebstoreConnection connection = WebstoreConnection.of(arguments.get(0), arguments.get(1));
-        if (connection == null) {
+        if (WebstoreConnection.of(arguments.get(0), arguments.get(1)) == null) {
             throw new InvalidCommandUseException(Collections.singletonList("The secret key and the API location may not be empty."));
         }
-        return connection;
+        try {
+            // Before the key is sent to the API location
+            return PluginConfig.DEFAULT.withConnection(arguments.get(0), arguments.get(1)).getConnection();
+        } catch (ClientException exception) {
+            throw new InvalidCommandUseException(Collections.singletonList(exception.getMessage()));
+        }
     }
 
     @Override
@@ -31,6 +37,9 @@ public class ConnectCommand extends Command {
         return client -> {
             InformationResponse information = client.sendRequest(
                     client.buildDefaultRequest("information", HttpMethod.GET, null), InformationResponse.class).getBody();
+            if (information == null || information.getWebstore() == null) {
+                throw new ClientException("The webstore API location did not answer like a Donation Store webstore.");
+            }
 
             return Arrays.asList(
                     String.format("Connected to webstore %s", information.getWebstore().get("name")),

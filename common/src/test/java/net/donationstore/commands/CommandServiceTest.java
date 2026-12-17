@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.donationstore.config.PluginConfig;
 import net.donationstore.enums.CommandType;
 import net.donationstore.http.HttpService;
 import net.donationstore.http.WebstoreConnection;
@@ -65,6 +66,7 @@ public class CommandServiceTest {
 
     @Before
     public void setup() throws Exception {
+        System.setProperty(PluginConfig.ALLOW_HTTP_PROPERTY, "true");
         webstoreThreads = Executors.newCachedThreadPool();
         webstore = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         webstore.setExecutor(webstoreThreads);
@@ -82,6 +84,7 @@ public class CommandServiceTest {
         service.close();
         webstore.stop(0);
         webstoreThreads.shutdownNow();
+        System.clearProperty(PluginConfig.ALLOW_HTTP_PROPERTY);
     }
 
     private CommandService.Platform platform() {

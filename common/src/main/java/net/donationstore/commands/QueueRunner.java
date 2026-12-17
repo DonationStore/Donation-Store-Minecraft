@@ -76,6 +76,9 @@ public class QueueRunner {
     // checked again on every poll, and are logged again only when the problem changes.
     private Set<String> rejections = new LinkedHashSet<>();
 
+    // Read by /ds status on another thread, which must not use the journal
+    private volatile int unacknowledged;
+
     /**
      * @param dataFolder keeps the state of the pending commands. Use one runner for it, also for another webstore.
      */
@@ -94,7 +97,10 @@ public class QueueRunner {
         this.clock = clock;
     }
 
-    public void run(CommandManager commandManager) {
+    /**
+     * @throws Exception when the queue could not be processed. It is already logged.
+     */
+    public void run(CommandManager commandManager) throws Exception {
         // A poll which is slower than the queue delay would fetch the same commands again
         if (!running.tryLock()) {
             return;
@@ -102,6 +108,7 @@ public class QueueRunner {
 
         String poll = UUID.randomUUID().toString().substring(0, 8);
         try {
+            unacknowledged = succeededCommands().size();
             QueueResponse queueResponse = commandManager.getCommands();
             forgetUnlistedCommands(queueResponse);
 
@@ -113,9 +120,15 @@ public class QueueRunner {
             acknowledge(commandManager, poll);
         } catch (Exception exception) {
             log(Level.WARNING, poll, "Could not process the purchase queue: %s", describe(exception));
+            throw exception;
         } finally {
             running.unlock();
         }
+    }
+
+    /** How many commands were run, while the webstore has not confirmed that it knows. Known after the first poll. */
+    public int getUnacknowledgedCount() {
+        return unacknowledged;
     }
 
     /**
@@ -274,12 +287,8 @@ public class QueueRunner {
     }
 
     private void acknowledge(CommandManager commandManager, String poll) throws Exception {
-        ArrayList<Integer> succeeded = new ArrayList<>();
-        journal.entries().forEach((id, entry) -> {
-            if (entry.state == State.SUCCEEDED) {
-                succeeded.add(id);
-            }
-        });
+        ArrayList<Integer> succeeded = succeededCommands();
+        unacknowledged = succeeded.size();
         if (succeeded.isEmpty()) {
             return;
         }
@@ -287,7 +296,18 @@ public class QueueRunner {
         commandManager.updateCommandsToExecuted(new UpdateCommandExecutedRequest().setCommands(succeeded));
         log(Level.INFO, poll, "The webstore confirmed purchased commands %s", succeeded);
         journal.entries().keySet().removeAll(succeeded);
+        unacknowledged = 0;
         journal.save();
+    }
+
+    private ArrayList<Integer> succeededCommands() throws IOException {
+        ArrayList<Integer> succeeded = new ArrayList<>();
+        journal.entries().forEach((id, entry) -> {
+            if (entry.state == State.SUCCEEDED) {
+                succeeded.add(id);
+            }
+        });
+        return succeeded;
     }
 
     private static String paymentId(PaymentsResponse payment) {

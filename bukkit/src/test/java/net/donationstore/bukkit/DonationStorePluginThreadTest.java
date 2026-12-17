@@ -2,7 +2,9 @@ package net.donationstore.bukkit;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.donationstore.config.PluginConfig;
 import org.bukkit.Server;
+import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandException;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -59,6 +61,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -97,6 +100,7 @@ public class DonationStorePluginThreadTest {
 
     @Before
     public void setup() throws Exception {
+        System.setProperty(PluginConfig.ALLOW_HTTP_PROPERTY, "true");
         webstore = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         webstore.createContext("/", this::serve);
         webstore.setExecutor(asyncThreads);
@@ -130,7 +134,7 @@ public class DonationStorePluginThreadTest {
         doAnswer(invocation -> {
             poll = invocation.getArgument(1);
             return timer;
-        }).when(scheduler).runTaskTimerAsynchronously(any(), any(Runnable.class), anyLong(), anyLong());
+        }).when(scheduler).runTaskLaterAsynchronously(any(), any(Runnable.class), anyLong());
         doAnswer(this::callSyncMethod).when(scheduler).callSyncMethod(any(), any());
 
         server = onServerThreadOnly(Server.class);
@@ -146,8 +150,6 @@ public class DonationStorePluginThreadTest {
         init.setAccessible(true);
         init.invoke(plugin, null, server, new PluginDescriptionFile("Donation-Store-Bukkit", "1.2.3", "main"),
                 folder.getRoot(), null, getClass().getClassLoader());
-        doAnswer(checked(InvocationOnMock::callRealMethod)).when(plugin).getConfig();
-        doAnswer(checked(InvocationOnMock::callRealMethod)).when(plugin).saveConfig();
     }
 
     @After
@@ -155,6 +157,7 @@ public class DonationStorePluginThreadTest {
         webstoreGate.countDown();
         webstore.stop(0);
         asyncThreads.shutdownNow();
+        System.clearProperty(PluginConfig.ALLOW_HTTP_PROPERTY);
         assertEquals("calls from another thread", Collections.emptyList(), offThreadCalls);
     }
 
@@ -166,7 +169,7 @@ public class DonationStorePluginThreadTest {
 
         ds(console, "connect", SECRET, url);
         // The command returned while the webstore has not answered yet, so the tick was not blocked
-        assertFalse(plugin.getSettings().isConnected());
+        assertFalse(readConfig().contains(SECRET));
 
         webstoreGate.countDown();
         tickUntil(() -> answers.stream().anyMatch(line -> line.contains("Connected to webstore Test Store")));
@@ -175,7 +178,7 @@ public class DonationStorePluginThreadTest {
         assertEquals(SECRET, saved.getString("secret_key"));
         assertEquals(url, saved.getString("webstore_api_location"));
         assertEquals(180, saved.getInt("queue_delay"));
-        verify(timer).cancel();
+        verify(scheduler).runTaskLaterAsynchronously(any(), any(Runnable.class), eq(20L));
     }
 
     @Test
@@ -188,10 +191,11 @@ public class DonationStorePluginThreadTest {
         ds(sender(ConsoleCommandSender.class, "CONSOLE"), "connect", "other", url);
         tickUntil(() -> answers.size() == 2);
 
-        assertEquals(SECRET, plugin.getSettings().secretKey);
-        assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("The secret key contains invalid characters")));
-        assertTrue(log.toString(), log.stream().noneMatch(line -> line.contains("secrét")));
+        assertTrue(readConfig().contains("secret_key: \"" + SECRET + "\""));
+        assertTrue(answers.get(0), answers.get(0).contains("contains characters which are not allowed"));
+        assertTrue(answers.get(1), answers.get(1).contains("The server log has the details"));
         assertTrue(log.toString(), log.stream().anyMatch(line -> line.contains("details for the server owner")));
+        assertTrue(log.toString(), log.stream().noneMatch(line -> line.contains("secrét")));
     }
 
     @Test
@@ -218,7 +222,7 @@ public class DonationStorePluginThreadTest {
         assertTrue(answers.get(1), answers.get(1).contains("only be executed from the console"));
 
         ds(sender(ConsoleCommandSender.class, "CONSOLE"), "connect", SECRET, url);
-        tickUntil(() -> plugin.getSettings().isConnected());
+        tickUntil(() -> answers.stream().anyMatch(line -> line.contains("Connected to webstore")));
         requests.clear();
         answers.clear();
         doReturn(false).when(player).hasPermission("donationstore.balance");
@@ -244,8 +248,8 @@ public class DonationStorePluginThreadTest {
     @Test
     public void nothingIsPolledBeforeThePluginIsConnectedTest() {
         plugin.onEnable();
-        poll.run();
 
+        assertNull(poll);
         assertTrue(log.toString(), log.contains("Use /ds connect"));
         assertTrue(requests.toString(), requests.isEmpty());
     }
@@ -313,18 +317,42 @@ public class DonationStorePluginThreadTest {
         Player player = player();
         doReturn(false).when(player).hasPermission("donationstore.admin");
         ds(player, "reload");
-        assertEquals(SECRET, plugin.getSettings().secretKey);
+        tickUntil(() -> answers.size() == 1);
+        assertTrue(answers.get(0), answers.get(0).endsWith("You don't have permission to execute that command."));
+        verify(timer, never()).cancel();
 
         ds(sender(ConsoleCommandSender.class, "CONSOLE"), "reload");
-        assertEquals("edited", plugin.getSettings().secretKey);
-        assertEquals(180, plugin.getSettings().queueDelay);
+        tickUntil(() -> answers.size() == 2);
+        assertTrue(answers.get(1), answers.get(1).endsWith("The configuration is reloaded."));
         verify(timer).cancel();
+
+        Runnable reloadedPoll = poll;
+        asyncThreads.execute(reloadedPoll);
+        tickUntil(() -> poll != reloadedPoll);
+        assertTrue(requests.contains("/queue"));
+        verify(scheduler).runTaskLaterAsynchronously(any(), any(Runnable.class), eq(180 * 20L));
+    }
+
+    @Test
+    public void onlyTheConsoleChangesTheConnectionTest() throws Exception {
+        enableConnected();
+
+        ds(player(), "reset");
+        ds(sender(BlockCommandSender.class, "@"), "connect", "other", url);
+        tickUntil(() -> answers.size() == 2);
+
+        assertTrue(answers.toString(), answers.stream().allMatch(line -> line.contains("only be executed from the console")));
+        assertTrue(readConfig().contains(SECRET));
+        assertTrue(requests.isEmpty());
     }
 
     private void enableConnected() throws IOException {
         writeConfig("secret_key: " + SECRET + "\nwebstore_api_location: " + url + "\nqueue_delay: 5\n");
         plugin.onEnable();
-        verify(scheduler).runTaskTimerAsynchronously(any(), any(Runnable.class), anyLong(), eq(100L));
+    }
+
+    private String readConfig() throws IOException {
+        return new String(Files.readAllBytes(new File(folder.getRoot(), "config.yml").toPath()), StandardCharsets.UTF_8);
     }
 
     private void writeConfig(String text) throws IOException {

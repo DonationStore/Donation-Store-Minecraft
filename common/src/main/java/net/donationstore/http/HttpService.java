@@ -29,6 +29,8 @@ public class HttpService implements Closeable {
                 .readTimeout(Duration.ofSeconds(10))
                 .writeTimeout(Duration.ofSeconds(10))
                 .callTimeout(callTimeout)
+                // A redirect from HTTPS to HTTP would send the secret key without encryption
+                .followSslRedirects(false)
                 // An interceptor, because close() can already see and cancel the call when this runs
                 .addInterceptor(chain -> {
                     if (isCancelled(chain.request())) {

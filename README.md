@@ -29,7 +29,9 @@ Sponge for Minecraft 1.12.2 (API 7) and Velocity 3.4 and older are no longer sup
 | `/ds code`                                         | `donationstore.code`     | players         |
 | `/ds currency <player> <currency-code> <amount>`   | `donationstore.currency` | players, console |
 | `/ds connect <secret-key> <webstore-api-location>` | `donationstore.admin`    | console         |
-| `/ds reload` (Bukkit only)                         | `donationstore.admin`    | players, console |
+| `/ds status`                                       | `donationstore.admin`    | players, console |
+| `/ds reload`                                       | `donationstore.admin`    | players, console |
+| `/ds reset`                                        | `donationstore.admin`    | console         |
 
 Run `/ds connect` again to change the connection. The old one stays in use when the new one does not work. A player has to
 wait for their previous command to finish. When a command fails, the sender is only told so, and the server log has the
@@ -41,8 +43,36 @@ supported. It is compiled against the Spigot 1.21.11 API, so anything newer than
 
 `/donationstore` is an alias of `/ds`. Every permission is given to operators by default.
 
-`plugins/Donation-Store-Bukkit/config.yml` is made on the first start, and explains its settings. `/ds connect` fills in
-the connection. Use `/ds reload` after editing the file by hand.
+#### Configuration
+The plugin creates `config.yml` (Bukkit, BungeeCord) or `config.conf` (Velocity, Sponge) in its folder on the first start.
+Connect it to your webstore from the server console:
+
+    ds connect <secret-key> <webstore-api-location>
+
+| YAML key                | HOCON key               | Default | Allowed values                                          |
+|-------------------------|-------------------------|---------|---------------------------------------------------------|
+| `config_version`        | `config-version`        | 1       | Written by the plugin, do not change it                 |
+| `secret_key`            | `secret-key`            | empty   | The key of your webstore                                |
+| `webstore_api_location` | `webstore-api-location` | empty   | An `https://` address without user, query or fragment   |
+| `queue_delay`           | `queue-delay`           | 180     | Seconds between two checks for purchases, 5 to 86400    |
+
+A file of an older plugin version is converted on the first start. It keeps its key and API location, and gets an allowed
+`queue_delay` when its own is not. In any other file, a value that is not allowed is left as it is. The plugin then logs which
+value is wrong, and does not process purchases until you correct it and reload.
+
+The console includes RCON, but not command blocks.
+
+When `/ds connect` or `/ds reload` fails, the old settings stay in use. After a failed check for purchases, the plugin
+doubles the delay up to 15 minutes, until a check succeeds.
+
+##### Keeping the secret key safe
+- On Linux and macOS the configuration file can only be read by the user that runs the server. On Windows, and on hosts
+  where several customers share one user, you have to limit access to the plugin folder yourself.
+- Copies of the old file, such as backups, still contain the old key. Replace the key when others may have read it.
+- Many servers and hosting panels keep a history of console commands, which then contains the key from `/ds connect`. You
+  can also write the key in the configuration file and use `/ds reload`.
+- Plain `http://` is refused, because the key would be sent without encryption. To develop against a local webstore, start
+  the server with `-Ddonationstore.allow-insecure-http=true`. The plugin logs a warning when it uses such an address.
 
 #### Moving from Sponge API 7
 The Sponge plugin needs Sponge API 11 (Minecraft 1.20.6) or later. The old API 7 jar does not load on those servers, and

@@ -1,18 +1,12 @@
 package net.donationstore.sponge.queue;
 
-import net.donationstore.commands.CommandManager;
 import net.donationstore.commands.QueueRunner;
-import net.donationstore.http.HttpService;
 import net.donationstore.models.PurchasedCommand;
-import net.donationstore.sponge.config.FileConfiguration;
-import net.donationstore.sponge.config.FileConfiguration.Connection;
-import net.donationstore.sponge.logging.Log;
 import net.kyori.adventure.text.Component;
 import org.spongepowered.api.Sponge;
 import org.spongepowered.api.command.CommandResult;
 import org.spongepowered.api.command.exception.CommandException;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
-import org.spongepowered.api.scheduler.ScheduledTask;
 import org.spongepowered.api.scheduler.Task;
 import org.spongepowered.plugin.PluginContainer;
 
@@ -21,32 +15,33 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
 
 public class QueueTask {
 
-    private final FileConfiguration configuration;
     private final PluginContainer pluginContainer;
-    private final HttpService httpService;
-    private final QueueRunner queueRunner;
+    private final Path configurationDir;
 
-    private ScheduledTask scheduledTask;
     private Future<?> serverThreadWork;
     private boolean stopped;
 
-    public QueueTask(FileConfiguration configuration, PluginContainer pluginContainer, Path configurationDir, HttpService httpService) {
-        this.configuration = configuration;
+    public QueueTask(PluginContainer pluginContainer, Path configurationDir) {
         this.pluginContainer = pluginContainer;
-        this.httpService = httpService;
-        this.queueRunner = new QueueRunner(this::runOnServerThread,
+        this.configurationDir = configurationDir;
+    }
+
+    public QueueRunner createRunner(BiConsumer<Level, String> log) {
+        return new QueueRunner(this::runOnServerThread,
                 (command, offlineMode) -> getPlayer(command, offlineMode).isPresent(),
                 this::dispatch,
                 configurationDir,
-                (level, log) -> Log.toConsole(log));
+                log);
     }
 
-    public synchronized void start() {
-        scheduledTask = Sponge.asyncScheduler().submit(Task.builder().plugin(pluginContainer).execute(this::poll)
-                .delay(20, TimeUnit.SECONDS).interval(configuration.getInt("queue-delay"), TimeUnit.SECONDS).build());
+    public Runnable schedule(Runnable task, int delaySeconds) {
+        return Sponge.asyncScheduler().submit(Task.builder().plugin(pluginContainer).execute(task)
+                .delay(delaySeconds, TimeUnit.SECONDS).build())::cancel;
     }
 
     /**
@@ -55,19 +50,8 @@ public class QueueTask {
      */
     public synchronized void stop() {
         stopped = true;
-        scheduledTask.cancel();
         if (serverThreadWork != null) {
             serverThreadWork.cancel(false);
-        }
-    }
-
-    private void poll() {
-        Optional<Connection> connection = configuration.getConnection();
-        if (connection.isPresent()) {
-            queueRunner.run(new CommandManager(connection.get().secretKey(), connection.get().webstoreApiLocation(), httpService));
-        } else {
-            Log.toConsole("You must connect the plugin to your webstore before it can start executing purchased packages.");
-            Log.toConsole("Use /ds connect");
         }
     }
 

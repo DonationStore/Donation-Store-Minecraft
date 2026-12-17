@@ -8,6 +8,7 @@ import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.PluginDescription;
 import net.md_5.bungee.api.plugin.PluginManager;
+import net.md_5.bungee.api.scheduler.ScheduledTask;
 import net.md_5.bungee.api.scheduler.TaskScheduler;
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
@@ -31,7 +32,9 @@ import java.util.logging.Logger;
 import static net.donationstore.testing.FakeWebstore.PURCHASED_COMMAND;
 import static net.donationstore.testing.FakeWebstore.SECRET_KEY;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -55,7 +58,8 @@ public class BungeeCordAdapterTest {
     private MockedStatic<ProxyServer> proxyServer;
     private DonationStorePlugin plugin;
     private Command command;
-    private Runnable poll;
+    // The last poll which was scheduled. Connecting schedules one on another thread.
+    private volatile Runnable poll;
 
     private final ProxyServer proxy = mock(ProxyServer.class);
     private final PluginManager pluginManager = mock(PluginManager.class);
@@ -73,6 +77,10 @@ public class BungeeCordAdapterTest {
         when(pluginManager.dispatchCommand(console, PURCHASED_COMMAND)).thenReturn(true);
         when(player.getUniqueId()).thenReturn(BUYER);
         when(console.hasPermission(anyString())).thenReturn(true);
+        when(scheduler.schedule(any(), any(Runnable.class), anyLong(), eq(TimeUnit.SECONDS))).thenAnswer(invocation -> {
+            poll = invocation.getArgument(1);
+            return mock(ScheduledTask.class);
+        });
         proxyServer = mockStatic(ProxyServer.class);
         proxyServer.when(ProxyServer::getInstance).thenReturn(proxy);
 
@@ -98,9 +106,6 @@ public class BungeeCordAdapterTest {
         ArgumentCaptor<Command> registered = ArgumentCaptor.forClass(Command.class);
         verify(pluginManager).registerCommand(eq(plugin), registered.capture());
         command = registered.getValue();
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).schedule(eq(plugin), task.capture(), anyLong(), eq(180L), eq(TimeUnit.SECONDS));
-        poll = task.getValue();
     }
 
     private void ds(CommandSender sender, String... args) {
@@ -124,8 +129,8 @@ public class BungeeCordAdapterTest {
     @Test
     public void nothingIsSentBeforeThePluginIsConnectedTest() {
         ds(console, "balance");
-        poll.run();
 
+        assertNull(poll);
         assertTrue(webstore.requests.isEmpty());
     }
 

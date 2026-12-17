@@ -25,10 +25,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -255,17 +257,26 @@ public class QueueRunnerTest {
     @Test
     public void failedAcknowledgementDoesNotRunCommandsAgainAfterARestartTest() throws Exception {
         // given
-        given(commandManager.getCommands()).willReturn(queue("ON", 1), queue("ON", 1, 2));
+        given(commandManager.getCommands()).willReturn(queue("ON", 1));
         acknowledgementsFail();
+        QueueRunner afterRestart = runner(this::dispatch);
 
         // when
-        runner(this::dispatch).run(commandManager);
+        assertThrows(ClientException.class, () -> runner(this::dispatch).run(commandManager));
+        given(commandManager.getCommands()).willThrow(new ClientException("unreachable")).willReturn(queue("ON", 1, 2));
+        assertThrows(ClientException.class, () -> afterRestart.run(commandManager));
+
+        // then
+        assertEquals(1, afterRestart.getUnacknowledgedCount());
+
+        // when
         acknowledgementsWork();
-        runner(this::dispatch).run(commandManager);
+        afterRestart.run(commandManager);
 
         // then
         assertEquals(Arrays.asList(1, 2), dispatched);
         assertEquals(Collections.singletonList(Arrays.asList(1, 2)), acknowledged);
+        assertEquals(0, afterRestart.getUnacknowledgedCount());
         assertTrue(logged("timeout"));
     }
 
@@ -300,14 +311,14 @@ public class QueueRunnerTest {
         // when a confirmed command is listed again
         queueRunner.run(commandManager);
         acknowledgementsFail();
-        queueRunner.run(commandManager);
+        assertThrows(ClientException.class, () -> queueRunner.run(commandManager));
 
         // then
         assertEquals(Arrays.asList(1, 1), dispatched);
 
         // when the webstore did get the acknowledgement which seemed to fail, so it stopped listing the command
         queueRunner.run(commandManager);
-        queueRunner.run(commandManager);
+        assertThrows(ClientException.class, () -> queueRunner.run(commandManager));
 
         // then
         assertEquals(Arrays.asList(1, 1, 1), dispatched);
@@ -323,8 +334,8 @@ public class QueueRunnerTest {
         QueueRunner queueRunner = runner(this::dispatch);
 
         // when
-        queueRunner.run(commandManager);
-        queueRunner.run(commandManager);
+        assertThrows(ClientException.class, () -> queueRunner.run(commandManager));
+        assertThrows(ClientException.class, () -> queueRunner.run(commandManager));
 
         // then
         assertEquals(Arrays.asList(1, 1), dispatched);
@@ -352,7 +363,7 @@ public class QueueRunnerTest {
         Files.write(folder.getRoot().toPath().resolve(QueueRunner.JOURNAL_FILE), "{".getBytes());
 
         // when
-        runner(this::dispatch).run(commandManager);
+        assertThrows(IOException.class, () -> runner(this::dispatch).run(commandManager));
 
         // then
         assertTrue(dispatched.isEmpty());
@@ -381,9 +392,9 @@ public class QueueRunnerTest {
         given(commandManager.getCommands()).willReturn(queue("ON", 1));
 
         // when
-        runner(task -> {
+        assertThrows(InterruptedException.class, () -> runner(task -> {
             throw new InterruptedException();
-        }, this::dispatch).run(commandManager);
+        }, this::dispatch).run(commandManager));
 
         // then
         assertTrue(dispatched.isEmpty());
@@ -401,9 +412,9 @@ public class QueueRunnerTest {
         QueueRunner queueRunner = runner(this::dispatch);
 
         // when
-        queueRunner.run(commandManager);
-        queueRunner.run(commandManager);
-        queueRunner.run(commandManager);
+        for (int poll = 0; poll < 3; poll++) {
+            assertThrows(ClientException.class, () -> queueRunner.run(commandManager));
+        }
 
         // then
         assertEquals(Collections.singletonList(1), dispatched);
@@ -415,7 +426,10 @@ public class QueueRunnerTest {
         given(commandManager.getCommands()).willReturn(queue("ON", 1));
         QueueRunner[] queueRunner = new QueueRunner[1];
         queueRunner[0] = runner(task -> {
-            Thread overlappingPoll = new Thread(() -> queueRunner[0].run(commandManager));
+            Thread overlappingPoll = new Thread(new FutureTask<>(() -> {
+                queueRunner[0].run(commandManager);
+                return null;
+            }));
             overlappingPoll.start();
             overlappingPoll.join(5000);
             assertFalse(overlappingPoll.isAlive());
@@ -431,12 +445,12 @@ public class QueueRunnerTest {
     }
 
     @Test
-    public void webstoreErrorIsLoggedAndNotThrownTest() throws Exception {
+    public void webstoreErrorIsLoggedAndThrownTest() throws Exception {
         // given
         given(commandManager.getCommands()).willThrow(new ClientException("Invalid secret key"));
 
         // when
-        runner(this::dispatch).run(commandManager);
+        assertThrows(ClientException.class, () -> runner(this::dispatch).run(commandManager));
 
         // then
         assertTrue(dispatched.isEmpty());

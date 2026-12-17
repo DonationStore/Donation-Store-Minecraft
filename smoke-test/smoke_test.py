@@ -3,7 +3,8 @@
 
 The test runs the server three times against a fake webstore API:
 
-1. Fresh install: no config file. Runs /ds, /ds help, /ds connect and /ds currency from the console.
+1. Fresh install: no config file. Runs /ds, /ds help, /ds status, /ds connect and /ds currency from the console, and
+   replaces the key.
 2. Restart: the saved connection must be reused, and the purchase queue must run. The webstore refuses to confirm
    that the command was run, and then the server is killed.
 3. Restart: the command must be confirmed without running again.
@@ -15,6 +16,7 @@ Only the standard library is used. Example:
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -25,6 +27,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+OLD_SECRET = "smoke-old-secret"
 SECRET = "smoke-secret"
 OFFLINE_UUID = "28408e37-5b7d-4c6d-b723-b7a845418dcd"
 HELP_LINE = "/ds help : Runs the help command"
@@ -58,6 +61,7 @@ class FakeWebstore:
         self.selling = False
         self.confirming = False
         self.delay = 0
+        self.secret = OLD_SECRET
         self.commands = [
             self.command(1, marker_command, False),
             self.command(2, "ds smoke-must-not-run", True),
@@ -89,7 +93,7 @@ class FakeWebstore:
         path = request.path.removeprefix("/api/")
         self.requests.append(path)
         status, response = 200, {}
-        if request.headers.get("Secret-Key") != SECRET:
+        if request.headers.get("Secret-Key") != self.secret:
             status, response = 401, {"error": {"message": "Invalid secret key"}}
         elif path == "information":
             response = {"webstore": {"name": "Smoke Store"}, "server": {"name": "smoke"}}
@@ -117,7 +121,7 @@ class Server:
     def __init__(self, args, directory):
         self.lines = []
         self.process = subprocess.Popen(
-            [args.java, "-Xmx1536M", "-jar", str(Path(args.server).resolve()), *args.server_args.split()],
+            [args.java, "-Xmx1536M", "-Ddonationstore.allow-insecure-http=true", "-jar", str(Path(args.server).resolve()), *args.server_args.split()],
             cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             errors="replace")
         threading.Thread(target=self.read, daemon=True).start()
@@ -195,10 +199,19 @@ def main():
             ("ds", "Type /ds help for command information"),
             ("ds help", re.escape(HELP_LINE)),
             ("ds currency Buyer gold 5", "has not yet been setup"),
+            ("ds status", "Webstore: not connected"),
             ("ds connect wrong-key " + store.url, "Invalid secret key"),
-            (f"ds connect {SECRET} {store.url}", "Connected to webstore Smoke Store"),
+            (f"ds connect {OLD_SECRET} {store.url}", "Connected to webstore Smoke Store"),
             ("ds help", re.escape(HELP_LINE)),
+            (f"ds connect {SECRET} {store.url}", "Connected to webstore Smoke Store"),
+            ("ds connect wrong-key " + store.url, "Invalid secret key"),
+            ("ds reload", "The configuration is reloaded"),
+            ("ds status", "Last poll: .*succeeded"),
         ]:
+            if SECRET in command:
+                store.secret = SECRET
+            if command == "ds status":
+                time.sleep(3)
             start = len(server.lines)
             server.send(command)
             check(f"/{command.split(' http')[0]}", server.wait_for(expected, 20, start))
@@ -214,7 +227,9 @@ def main():
 
         config = directory / platform["config"]
         text = config.read_text() if config.exists() else ""
-        check("connection is saved", SECRET in text and store.url in text and "wrong-key" not in text)
+        check("connection is saved", SECRET in text and store.url in text and "wrong-key" not in text and OLD_SECRET not in text)
+        if os.name == "posix":
+            check("config file is only readable by its owner", config.exists() and config.stat().st_mode & 0o077 == 0)
         text, replaced = re.subn(*platform["delay"], text)
         check("default queue delay is saved", replaced == 1)
         if text:

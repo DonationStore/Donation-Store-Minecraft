@@ -145,7 +145,10 @@ public class WebstoreHTTPClient {
     private HttpUrl getPostRedirect(Response response) {
         String location = response.header("Location");
         boolean keepsMethod = response.code() == 307 || response.code() == 308;
-        return keepsMethod && location != null ? response.request().url().resolve(location) : null;
+        HttpUrl url = response.request().url();
+        HttpUrl redirect = keepsMethod && location != null ? url.resolve(location) : null;
+        // See followSslRedirects in HttpService
+        return redirect != null && redirect.scheme().equals(url.scheme()) ? redirect : null;
     }
 
     private String readBody(Response response) throws IOException {

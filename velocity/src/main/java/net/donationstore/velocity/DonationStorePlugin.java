@@ -9,15 +9,22 @@ import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import net.donationstore.commands.CommandService;
-import net.donationstore.http.HttpService;
+import net.donationstore.config.ConfigFile;
 import net.donationstore.logging.Logging;
+import net.donationstore.service.PollingService;
 import net.donationstore.velocity.commands.DonationStoreCommand;
-import net.donationstore.velocity.commands.VelocityPlatform;
-import net.donationstore.velocity.config.FileConfiguration;
 import net.donationstore.velocity.queue.QueueTask;
 import org.slf4j.Logger;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.hocon.HoconConfigurationLoader;
 
+import java.io.BufferedReader;
+import java.io.StringReader;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.logging.Level;
 
 /**
  * Declared in velocity-plugin.json, which Maven fills in with the version from pom.xml.
@@ -26,51 +33,55 @@ public class DonationStorePlugin {
 
     private final ProxyServer server;
     private final Logger logger;
-    private final Path dataDirectory;
     private final String version;
-    private final HttpService httpService = new HttpService();
-    private final QueueTask queueTask;
-    private CommandService commandService;
+    private final PollingService pollingService;
+    private final CommandService commandService;
 
     @Inject
     public DonationStorePlugin(ProxyServer server, Logger logger, PluginDescription description, @DataDirectory Path dataDirectory) {
         this.server = server;
         this.logger = logger;
-        this.dataDirectory = dataDirectory;
         this.version = description.getVersion().orElse("unknown");
-        this.queueTask = new QueueTask(server, logger, dataDirectory, httpService);
+
+        ConfigFile configFile = new ConfigFile(dataDirectory.resolve("config.conf"), ConfigFile.Format.HOCON,
+                DonationStorePlugin::parse, logger::warn);
+        QueueTask queueTask = new QueueTask(this, server, dataDirectory);
+        this.pollingService = new PollingService(configFile, queueTask::schedule, queueTask::createRunner, this::log);
+        // A proxy has no main thread
+        this.commandService = pollingService.createCommandService(Runnable::run);
+    }
+
+    private void log(Level level, String message) {
+        if (level == Level.INFO) {
+            logger.info(message);
+        } else {
+            logger.warn(message);
+        }
+    }
+
+    private static Map<String, Object> parse(String text) throws ConfigurateException {
+        ConfigurationNode hocon = HoconConfigurationLoader.builder()
+                .source(() -> new BufferedReader(new StringReader(text))).build().load();
+        Map<String, Object> values = new HashMap<>();
+        hocon.childrenMap().forEach((key, node) -> values.put(key.toString(), node.raw()));
+        return values;
     }
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
-        FileConfiguration fileConfiguration = new FileConfiguration(dataDirectory);
-
-        if (fileConfiguration.getInt("queue-delay") == 0) {
-            fileConfiguration.set("queue-delay", 180);
-            fileConfiguration.save();
-        }
-
-        VelocityPlatform platform = new VelocityPlatform(fileConfiguration, logger);
-        commandService = new CommandService(platform, httpService);
-
         CommandManager commandManager = server.getCommandManager();
         commandManager.register(commandManager.metaBuilder("ds").plugin(this).build(), new DonationStoreCommand(commandService, version));
 
-        queueTask.start(fileConfiguration, platform, this);
-
         logger.info(String.format(Logging.enableLog(), version, "Velocity"));
+
+        pollingService.start();
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
-        // So that stop() does not wait for a poll which has not run any commands yet
-        httpService.close();
-        // Before the command service, because a purchased command may be a /ds command
-        queueTask.stop();
-        // Missing when the plugin failed to start
-        if (commandService != null) {
-            commandService.close();
-        }
+        // First, because a purchased command may be a /ds command
+        pollingService.close(10);
+        commandService.close();
         logger.info("Stopping plugin, bye bye!");
     }
 }

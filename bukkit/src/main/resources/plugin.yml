@@ -8,7 +8,7 @@ website: https://donationstore.net
 commands:
   ds:
     description: Main command for the Donation Store plugin.
-    usage: /<command> [help | balance | code | currency <player> <currency code> <amount> | connect <secret key> <webstore api location> | reload]
+    usage: /<command> [help | balance | code | currency <player> <currency code> <amount> | status | connect <secret key> <webstore api location> | reload | reset]
     aliases: [donationstore]
 permissions:
   donationstore.help:
@@ -24,5 +24,5 @@ permissions:
     description: Give virtual currency to a player with /ds currency
     default: op
   donationstore.admin:
-    description: Use /ds connect, from the console, and /ds reload
+    description: Use /ds status and /ds reload, and from the console /ds connect and /ds reset
     default: op

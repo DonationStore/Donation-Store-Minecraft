@@ -107,12 +107,12 @@ public class PurchaseQueueTest {
         return "{\"webstore\": " + webstore + ", \"payments\": [" + String.join(", ", payments) + "]}";
     }
 
-    private void poll(String json) {
+    private void poll(String json) throws Exception {
         queue = json;
         queueRunner.run(commandManager);
     }
 
-    private void assertRejected(String name, String json, String reason) {
+    private void assertRejected(String name, String json, String reason) throws Exception {
         dispatched.clear();
         logs.clear();
         acknowledged = null;
@@ -125,12 +125,12 @@ public class PurchaseQueueTest {
         assertFalse(name + logs, logs.get(0).contains("private"));
     }
 
-    private void assertCommandRejected(String command, String fields, String reason) {
+    private void assertCommandRejected(String command, String fields, String reason) throws Exception {
         assertRejected(command + fields, queue("{\"type\": \"ON\"}", payment("[]", command(1, command, fields), VALID)), reason);
     }
 
     @Test
-    public void everyPlaceholderIsFilledInTest() {
+    public void everyPlaceholderIsFilledInTest() throws Exception {
         poll(queue("{\"type\": \"ON\"}", payment("[{\"identifier\": \"item type\", \"choice\": \"diamond_sword\"}]",
                 command(1, "a {username} {uuid} {transactionId} {server} {amount} {packageId} {packagePrice} {packageName} {item type} {username}", ""))));
 
@@ -139,7 +139,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void otherBracesAreKeptTest() {
+    public void otherBracesAreKeptTest() throws Exception {
         String command = "give Buyer stone{Enchantments:[{id:sharpness,lvl:5}]} {} {#ff0000}";
         poll(queue("{\"type\": \"ON\"}", payment("[]", command(1, command, ""))));
 
@@ -147,7 +147,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void fieldsWhichAreNotUsedAreNotCheckedTest() {
+    public void fieldsWhichAreNotUsedAreNotCheckedTest() throws Exception {
         poll(queue("null", "{\"meta\": null, \"variables\": null, \"commands\": [{\"id\": 1, \"command\": \"say hi\", \"uuid\": \"None\", \"package\": []}]}"));
 
         assertEquals(Collections.singletonList("say hi"), dispatched);
@@ -156,7 +156,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void malformedItemDoesNotBlockValidCommandsTest() {
+    public void malformedItemDoesNotBlockValidCommandsTest() throws Exception {
         String valid = payment("[]", VALID);
         for (String malformed : Arrays.asList("null", "\"private\"", "{\"commands\": null}", "{\"commands\": \"private\"}")) {
             assertRejected(malformed, queue("{\"type\": \"ON\"}", malformed, valid), "A payment in the purchase queue is malformed");
@@ -167,7 +167,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void invalidCommandIsRejectedTest() {
+    public void invalidCommandIsRejectedTest() throws Exception {
         assertCommandRejected("say private", ", \"id\": null", "no valid id");
         assertCommandRejected("say private", ", \"command\": null", "command text is missing");
         assertCommandRejected("say private\\nop Buyer", "", "command text contains a control character");
@@ -184,7 +184,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void invalidVariableIsRejectedTest() {
+    public void invalidVariableIsRejectedTest() throws Exception {
         for (String choice : Arrays.asList("null", "\"private\\r\\nop Buyer\"")) {
             assertRejected(choice, queue("{\"type\": \"ON\"}", payment("[null, {\"identifier\": \"nick\", \"choice\": " + choice + "}]",
                     command(1, "nick {nick}", ""), VALID)), "its nick ");
@@ -192,7 +192,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void onlinePlayerNeedsAKnownWebstoreTypeTest() {
+    public void onlinePlayerNeedsAKnownWebstoreTypeTest() throws Exception {
         String payment = payment("[]", command(1, "say private", ", \"require_online\": true"), VALID);
         for (String webstore : Arrays.asList("null", "[]", "{}", "{\"type\": \"private\"}")) {
             assertRejected(webstore, queue(webstore, payment), "webstore type is missing or unknown");
@@ -200,7 +200,7 @@ public class PurchaseQueueTest {
     }
 
     @Test
-    public void rejectionIsLoggedOnceAndRunsWhenFixedTest() {
+    public void rejectionIsLoggedOnceAndRunsWhenFixedTest() throws Exception {
         String rejected = queue("{\"type\": \"ON\"}", payment("[]", command(1, "say {username}", ", \"username\": null")));
         poll(rejected);
         poll(rejected);
