@@ -43,7 +43,7 @@ cp "$module/target/bom.json" "release/$name-$version.cdx.json"
 (cd release && sha256sum -- * > SHA256SUMS)
 
 previous=$(git describe --tags --abbrev=0 --match "$module-v*" 2>/dev/null || true)
-notes=$(git log --no-merges --format='%s' ${previous:+"$previous..HEAD"} -- "$module" common pom.xml | head -n 30)
+notes=$(git log --no-merges --max-count=30 --format='%s' ${previous:+"$previous..HEAD"} -- "$module" common pom.xml)
 
 # 1. GitLab package registry: the jar, its SBOM and checksums
 package_url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/$name/$version"
