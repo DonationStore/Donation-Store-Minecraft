@@ -14,10 +14,18 @@ jar="$name-$version.jar"
 declare -A server=([bukkit]="paper 26.4" [bungeecord]="bungeecord latest"
                    [velocity]="velocity 4.4.1" [sponge]="spongevanilla 26.4")
 
+# The commit to compare with: the target branch in a merge request, the previous push on master.
+base=${CI_MERGE_REQUEST_DIFF_BASE_SHA:-${CI_COMMIT_BEFORE_SHA:-}}
+released=false
 if git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
-  echo "$module changed, but $tag is already released. Raise the version in $module/VERSION."
-  # On master this exit code marks the job as a warning (allow_failure in .gitlab-ci.yml), in a merge request as failed.
-  exit 3
+  released=true
+  # A change to the CI alone runs every job. It needs no new version: build and test without a release.
+  if [ -z "${base//0/}" ] || ! git diff --quiet "$base" HEAD -- "$module" common pom.xml .mvn; then
+    echo "$module changed, but $tag is already released. Raise the version in $module/VERSION."
+    # On master this exit code marks the job as a warning (allow_failure in .gitlab-ci.yml), in a merge request as failed.
+    exit 3
+  fi
+  echo "$tag is already released and $module did not change: building and testing without a release."
 fi
 
 mvn --batch-mode --no-transfer-progress --projects "$module" --also-make clean verify \
@@ -27,7 +35,7 @@ mvn --batch-mode --no-transfer-progress --projects "$module" --also-make clean v
 smoke-test/download_server.sh ${server[$module]} server.jar
 python3 smoke-test/smoke_test.py "$module" --server server.jar --plugin "$module/target/$jar" --accept-eula --log server.log
 
-if [ "${CI_COMMIT_BRANCH:-}" != master ]; then
+if [ "${CI_COMMIT_BRANCH:-}" != master ] || $released; then
   exit 0
 fi
 
@@ -43,7 +51,7 @@ cp "$module/target/bom.json" "release/$name-$version.cdx.json"
 (cd release && sha256sum -- * > SHA256SUMS)
 
 previous=$(git describe --tags --abbrev=0 --match "$module-v*" 2>/dev/null || true)
-notes=$(git log --no-merges --format='%s' ${previous:+"$previous..HEAD"} -- "$module" common pom.xml | head -n 30)
+notes=$(git log --no-merges --max-count=30 --format='%s' ${previous:+"$previous..HEAD"} -- "$module" common pom.xml)
 
 # 1. GitLab package registry: the jar, its SBOM and checksums
 package_url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/$name/$version"
