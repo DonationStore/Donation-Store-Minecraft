@@ -1,0 +1,61 @@
+# Each plugin has its own job, which runs only when the plugin, common or the build files changed.
+# In a merge request the job builds and tests the plugin. On master it also releases it: see ci/module.sh.
+# GitHub Actions (.github/workflows/ci.yml) still runs the full build on the mirror at GitHub.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE == "push"
+
+variables:
+  # Release notes and the version check need the tags and the history.
+  GIT_DEPTH: 0
+  MAVEN_OPTS: -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
+
+.module:
+  stage: build
+  tags: [home-kubernetes]
+  image: maven:3.9-eclipse-temurin-25
+  cache:
+    key: maven
+    paths: [.m2/repository]
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 jq curl git >/dev/null
+  script:
+    - ci/module.sh "$MODULE"
+  # The plugin changed on master, but its version is already released: a warning, not a failure.
+  allow_failure:
+    exit_codes: [3]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: &changes
+        - $MODULE/**/*
+        - common/**/*
+        - pom.xml
+        - .mvn/**/*
+        - ci/module.sh
+      allow_failure: false
+    - if: $CI_COMMIT_BRANCH == "master"
+      changes: *changes
+  artifacts:
+    when: always
+    paths:
+      - release/
+      - server.log
+    expire_in: 30 days
+
+bukkit:
+  extends: .module
+  variables: {MODULE: bukkit}
+
+bungeecord:
+  extends: .module
+  variables: {MODULE: bungeecord}
+
+velocity:
+  extends: .module
+  variables: {MODULE: velocity}
+
+sponge:
+  extends: .module
+  variables: {MODULE: sponge}

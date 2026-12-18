@@ -18,7 +18,8 @@
     </modules>
 
     <properties>
-        <!-- The only place that sets the release version. Change the timestamp with it. -->
+        <!-- Version of local builds and of GitHub releases. GitLab releases each plugin with the version in its
+             VERSION file instead, and with the commit time as the timestamp. Change the timestamp with the version. -->
         <revision>2.6.0</revision>
         <project.build.outputTimestamp>2026-12-16T00:00:00Z</project.build.outputTimestamp>
         <maven.compiler.release>8</maven.compiler.release>
