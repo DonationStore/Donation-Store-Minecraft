@@ -10,6 +10,20 @@ supported:
 Compared to the previous version of the plugin, it has been completely rewritten and modularised, so, where possible,
 most of the functionality that is common across all the above plugins is in the common library.
 
+#### Releases
+GitLab (`donationstore/ds-minecraft`) releases each plugin on its own. When a push to `master` changes a plugin, `common` or
+the build files, the job of that plugin builds and smoke tests it. It then releases it with the version in its `VERSION`
+file, such as `bukkit/VERSION`. A release:
+
+- adds the jar, its SBOM and `SHA256SUMS` to the GitLab package registry,
+- uploads the jar to `downloads/plugins/<plugin>/` in the S3 bucket of the website,
+- adds it to the license page of the website,
+- creates the GitLab release and the tag `<plugin>-v<version>`.
+
+Raise the version in `VERSION` in the same merge request as the change. A merge request fails when it changes a plugin
+whose version is already released. A change to `common` changes all four plugins. The release job needs the CI/CD
+variables `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `PLUGIN_RELEASE_TOKEN` and `SITE_URL`.
+
 #### Supported versions
 | Plugin     | Tested with                                             | Java needed by the plugin |
 |------------|---------------------------------------------------------|---------------------------|
