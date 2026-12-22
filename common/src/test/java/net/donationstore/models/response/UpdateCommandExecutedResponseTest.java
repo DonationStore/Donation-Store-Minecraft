@@ -20,9 +20,9 @@ public class UpdateCommandExecutedResponseTest {
     @Test
     public void gettersSettersTest() {
         // given
-        ArrayList<Integer> commandsNotFound = new ArrayList<>();
-        commandsNotFound.add(1);
-        commandsNotFound.add(2);
+        ArrayList<String> commandsNotFound = new ArrayList<>();
+        commandsNotFound.add("1");
+        commandsNotFound.add("2");
         updateCommandExecutedResponse.setMessage("Example Message").setCommandsNotFound(Optional.of(commandsNotFound));
 
         // then

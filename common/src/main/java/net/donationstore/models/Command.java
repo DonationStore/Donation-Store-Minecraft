@@ -5,7 +5,8 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import net.donationstore.models.response.PackageResponse;
 
 public class Command {
-    public int id;
+    /** See {@link WebstoreId} */
+    public String id;
 
     public String command;
 

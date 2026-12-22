@@ -20,8 +20,8 @@
     <properties>
         <!-- Version of local builds and of GitHub releases. GitLab releases each plugin with the version in its
              VERSION file instead, and with the commit time as the timestamp. Change the timestamp with the version. -->
-        <revision>2.6.0</revision>
-        <project.build.outputTimestamp>2026-12-16T00:00:00Z</project.build.outputTimestamp>
+        <revision>2.7.0</revision>
+        <project.build.outputTimestamp>2026-12-22T00:00:00Z</project.build.outputTimestamp>
         <maven.compiler.release>8</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <bungeecord.version>1.21-R0.4</bungeecord.version>

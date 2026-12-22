@@ -79,9 +79,9 @@ public class CommandManagerTest {
     @Test
     public void updateCommandsToExecutedTest() throws Exception {
         // given
-        ArrayList<Integer> commandsToExecute = new ArrayList<>();
-        commandsToExecute.add(1);
-        commandsToExecute.add(2);
+        ArrayList<String> commandsToExecute = new ArrayList<>();
+        commandsToExecute.add("1");
+        commandsToExecute.add("2");
 
         UpdateCommandExecutedRequest updateCommandExecutedRequest = new UpdateCommandExecutedRequest();
         updateCommandExecutedRequest.setCommands(commandsToExecute);
@@ -97,7 +97,7 @@ public class CommandManagerTest {
         assertTrue(request.isRetryable());
         assertTrue(request.isEmptyResponseAllowed());
         assertTrue(updateCommandExecutedResponse.getCommandsNotFound().isPresent());
-        assertEquals(Integer.valueOf(2), updateCommandExecutedResponse.getCommandsNotFound().get().get(0));
+        assertEquals("2", updateCommandExecutedResponse.getCommandsNotFound().get().get(0));
         assertEquals("Executed commands apart from the following:", updateCommandExecutedResponse.getMessage());
     }
 }
