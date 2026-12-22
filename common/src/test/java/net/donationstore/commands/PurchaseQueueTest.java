@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -138,6 +139,41 @@ public class PurchaseQueueTest {
         assertTrue(logs.toString(), logs.isEmpty());
     }
 
+    /** The answer of Donation Store 2.6.0-beta5, once it can write the UUIDs, with another command text. */
+    @Test
+    public void uuidsOfDonationStore26AreUsedTest() throws Exception {
+        try (InputStream stream = getClass().getResourceAsStream("/queue-2.6.json")) {
+            poll(read(stream));
+        }
+
+        assertEquals(Collections.singletonList("say Buyer 75c598d2-a01b-4c4f-b6b3-8a88f21e4428"), dispatched);
+        assertEquals("{\"commands\":[\"9820478a-65da-47e4-8761-419933994081\"]}", acknowledged);
+        assertTrue(logs.toString(), logs.isEmpty());
+    }
+
+    @Test
+    public void journalOfAnOlderPluginIsUsedTest() throws Exception {
+        String entry = "{\"state\": \"SUCCEEDED\", \"payment\": \"1/TX-1\", \"attempts\": 1, \"retryAt\": 0, \"poll\": \"abc\"}";
+        Files.write(folder.getRoot().toPath().resolve(QueueRunner.JOURNAL_FILE), ("{\"2\": " + entry + "}").getBytes(StandardCharsets.UTF_8));
+
+        poll(queue("{\"type\": \"ON\"}", payment("[]", VALID)));
+
+        assertTrue(dispatched.isEmpty());
+        assertEquals("{\"commands\":[2]}", acknowledged);
+    }
+
+    @Test
+    public void invalidIdDoesNotForgetCommandsWhichRanTest() throws Exception {
+        String entry = "{\"state\": \"FAILED\", \"payment\": \"1/TX-1\", \"attempts\": 1, \"retryAt\": 0, \"poll\": \"abc\"}";
+        Files.write(folder.getRoot().toPath().resolve(QueueRunner.JOURNAL_FILE), ("{\"2\": " + entry + "}").getBytes(StandardCharsets.UTF_8));
+
+        poll(queue("{\"type\": \"ON\"}", payment("[]", command(1, "say private", ", \"id\": \"private\""))));
+        poll(queue("{\"type\": \"ON\"}", payment("[]", VALID)));
+
+        assertTrue(dispatched.isEmpty());
+        assertNull(acknowledged);
+    }
+
     @Test
     public void otherBracesAreKeptTest() throws Exception {
         String command = "give Buyer stone{Enchantments:[{id:sharpness,lvl:5}]} {} {#ff0000}";
@@ -161,14 +197,16 @@ public class PurchaseQueueTest {
         for (String malformed : Arrays.asList("null", "\"private\"", "{\"commands\": null}", "{\"commands\": \"private\"}")) {
             assertRejected(malformed, queue("{\"type\": \"ON\"}", malformed, valid), "A payment in the purchase queue is malformed");
         }
-        for (String malformed : Arrays.asList("null", "\"private\"", "{\"id\": \"private\"}", "{\"id\": 99999999999}")) {
+        for (String malformed : Arrays.asList("null", "\"private\"", "{\"id\": {}}")) {
             assertRejected(malformed, queue("{\"type\": \"ON\"}", payment("[]", malformed, VALID)), "A command in the purchase queue is malformed");
         }
     }
 
     @Test
     public void invalidCommandIsRejectedTest() throws Exception {
-        assertCommandRejected("say private", ", \"id\": null", "no valid id");
+        for (String id : Arrays.asList("null", "0", "-1", "1.5", "true", "\"\"", "\"private\"", "\"9820478a\"")) {
+            assertCommandRejected("say private", ", \"id\": " + id, "no valid id");
+        }
         assertCommandRejected("say private", ", \"command\": null", "command text is missing");
         assertCommandRejected("say private\\nop Buyer", "", "command text contains a control character");
         assertCommandRejected("say {player}", "", "placeholder {player}");

@@ -34,6 +34,9 @@ variables `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `PLUGIN_RELEASE_TOKEN` and
 
 Sponge for Minecraft 1.12.2 (API 7) and Velocity 3.4 and older are no longer supported. Use an older release of the plugin for those.
 
+The plugins work with Donation Store 2.5, which uses numbers as IDs, and with 2.6, which uses UUIDs. Donation Store 2.6.0-beta5 itself
+cannot send its purchase queue yet, so it needs a later release.
+
 #### Commands
 | Command                                            | Permission               | Who             |
 |----------------------------------------------------|--------------------------|-----------------|
@@ -117,7 +120,8 @@ before the webstore knows about it. It needs Python 3.9 or later.
 #### Purchased commands which are not run
 A purchased command is checked before it runs. It is rejected when:
 
-- its id, its text, or a value for one of its placeholders is missing
+- its id is not a positive whole number or a UUID
+- its text, or a value for one of its placeholders is missing
 - it contains a placeholder such as `{player}` which the webstore did not provide
 - the command is longer than 32500 characters, or a value is longer than 256
 - it contains a control character or a line break

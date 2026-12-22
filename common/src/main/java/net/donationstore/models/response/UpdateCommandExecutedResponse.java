@@ -10,7 +10,7 @@ public class UpdateCommandExecutedResponse {
     private String message;
 
     @JsonProperty("commands_not_found")
-    private Optional<ArrayList<Integer>> commandsNotFound;
+    private Optional<ArrayList<String>> commandsNotFound;
 
     public UpdateCommandExecutedResponse() {
         commandsNotFound = Optional.empty();
@@ -25,11 +25,11 @@ public class UpdateCommandExecutedResponse {
         return this;
     }
 
-    public Optional<ArrayList<Integer>> getCommandsNotFound() {
+    public Optional<ArrayList<String>> getCommandsNotFound() {
         return commandsNotFound;
     }
 
-    public UpdateCommandExecutedResponse setCommandsNotFound(Optional<ArrayList<Integer>> commandsNotFound) {
+    public UpdateCommandExecutedResponse setCommandsNotFound(Optional<ArrayList<String>> commandsNotFound) {
         this.commandsNotFound = commandsNotFound;
         return this;
     }
