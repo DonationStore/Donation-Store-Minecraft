@@ -139,6 +139,18 @@ public class PurchaseQueueTest {
         assertTrue(logs.toString(), logs.isEmpty());
     }
 
+    @Test
+    public void variablesOfTheCommandReplaceThoseOfThePaymentTest() throws Exception {
+        String variables = "[{\"identifier\": \"color\", \"choice\": \"red\"}, {\"identifier\": \"color\", \"choice\": \"blue\"}]";
+        poll(queue("{\"type\": \"ON\"}", payment(variables,
+                command(1, "say {color}", ", \"variables\": [{\"identifier\": \"color\", \"choice\": \"blue\"}]"),
+                command(2, "say no {color}", ", \"variables\": []"),
+                command(3, "say old {color}", ""))));
+
+        assertEquals(Arrays.asList("say blue", "say old red"), dispatched);
+        assertEquals("{\"commands\":[1,3]}", acknowledged);
+    }
+
     /** The answer of Donation Store 2.6.0-beta5, once it can write the UUIDs, with another command text. */
     @Test
     public void uuidsOfDonationStore26AreUsedTest() throws Exception {

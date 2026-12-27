@@ -4,6 +4,7 @@ import net.donationstore.enums.WebstoreMode;
 import net.donationstore.exception.RejectedCommandException;
 import net.donationstore.models.response.PaymentsResponse;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,8 +72,10 @@ public class PurchasedCommand {
     }
 
     private static String getValue(String name, PaymentsResponse payment, Command command) throws RejectedCommandException {
-        if (payment.variables != null) {
-            for (Variable variable : payment.variables) {
+        // The list of the payment mixes the choices of all its packages, which can use the same name
+        List<Variable> variables = command.variables != null ? command.variables : payment.variables;
+        if (variables != null) {
+            for (Variable variable : variables) {
                 if (variable != null && name.equals(variable.identifier)) {
                     return checkValue(name, variable.choice);
                 }
