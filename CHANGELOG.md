@@ -2,7 +2,7 @@
 
 The versions follow [Semantic Versioning](https://semver.org).
 
-## 2.7.0
+## 2.6.1
 
 ### Added
 - Support for the UUIDs which Donation Store 2.6 uses as command and package IDs. Purchases from Donation Store 2.5, with
