@@ -60,7 +60,7 @@ public class PollingServiceTest {
     private List<ScheduledPoll> scheduled;
     private List<String> logs;
     private List<String> requests;
-    private List<Integer> executed;
+    private List<String> executed;
     private final BlockingQueue<Runnable> answers = new LinkedBlockingQueue<>();
     private PollingService service;
     private CommandService commands;
@@ -255,12 +255,12 @@ public class PollingServiceTest {
 
         onlyWaitingPoll().run();
 
-        assertEquals(Arrays.asList(7), executed);
+        assertEquals(Arrays.asList("7"), executed);
         assertEquals(180, onlyWaitingPoll().delay);
         assertTrue(status(), status().contains("127.0.0.1 (not encrypted)"));
         assertTrue(status(), status().contains("succeeded"));
         assertTrue(status(), status().matches("(?s).*Next poll: in 1(79|80) seconds.*"));
-        assertTrue(status(), status().contains("API protocol version: 2.5"));
+        assertTrue(status(), status().contains("API protocol version: 2.5 and 2.6"));
     }
 
     @Test
@@ -272,7 +272,7 @@ public class PollingServiceTest {
 
         assertEquals(20, onlyWaitingPoll().delay);
         onlyWaitingPoll().run();
-        assertEquals(Arrays.asList(7), executed);
+        assertEquals(Arrays.asList("7"), executed);
     }
 
     @Test
@@ -287,7 +287,7 @@ public class PollingServiceTest {
         console("connect", "new-key", location);
         onlyWaitingPoll().run();
 
-        assertEquals(Arrays.asList(7), executed);
+        assertEquals(Arrays.asList("7"), executed);
         assertEquals("new-key /api/commands/execute", requests.get(requests.size() - 1));
         assertTrue(status(), status().contains("not yet confirmed to the webstore: 0"));
     }
@@ -305,7 +305,7 @@ public class PollingServiceTest {
         console("connect", "good-key", location);
         onlyWaitingPoll().run();
 
-        assertEquals(Arrays.asList(7), executed);
+        assertEquals(Arrays.asList("7"), executed);
     }
 
     @Test
@@ -322,7 +322,7 @@ public class PollingServiceTest {
         assertEquals(before, savedFile());
         assertEquals("good-key", service.getConfig().getSecretKey());
         onlyWaitingPoll().run();
-        assertEquals(Arrays.asList(7), executed);
+        assertEquals(Arrays.asList("7"), executed);
     }
 
     @Test

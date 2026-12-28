@@ -29,6 +29,9 @@ from pathlib import Path
 
 OLD_SECRET = "smoke-old-secret"
 SECRET = "smoke-secret"
+# Donation Store 2.6 uses UUIDs. The unit tests also cover the numbers of 2.5.
+COMMAND_ID = "9820478a-65da-47e4-8761-41993399408{}"
+PACKAGE_ID = "75c598d2-a01b-4c4f-b6b3-8a88f21e4428"
 OFFLINE_UUID = "28408e37-5b7d-4c6d-b723-b7a845418dcd"
 HELP_LINE = "/ds help : Runs the help command"
 
@@ -85,9 +88,9 @@ class FakeWebstore:
 
     @staticmethod
     def command(command_id, command, require_online):
-        return {"id": command_id, "command": command, "uuid": OFFLINE_UUID, "username": "Buyer",
+        return {"id": COMMAND_ID.format(command_id), "command": command, "uuid": OFFLINE_UUID, "username": "Buyer",
                 "require_online": require_online, "server": "smoke", "amount": "1",
-                "package": {"id": 1, "price": "1.00", "name": "Smoke"}}
+                "package": {"id": PACKAGE_ID, "price": "1.00", "name": "Smoke"}}
 
     def handle(self, request, body):
         path = request.path.removeprefix("/api/")
@@ -251,10 +254,10 @@ def main():
         store.confirming = True
         server = Server(args, directory)
         check("server restarts after a crash", server.wait_for(platform["ready"], 240))
-        check("purchased command is confirmed", server.wait_for(r"The webstore confirmed purchased commands \[1\]", 60))
+        check("purchased command is confirmed", server.wait_for(r"The webstore confirmed purchased commands \[" + COMMAND_ID.format(1) + r"\]", 60))
         time.sleep(12)
         check("purchased command does not run again", not any(marker_text in line for line in server.lines))
-        check("offline player and unknown command are not acknowledged", store.executed == [1])
+        check("offline player and unknown command are not acknowledged", store.executed == [COMMAND_ID.format(1)])
         check("queue is polled again after the purchase", store.requests[:3] == ["queue", "commands/execute", "queue"])
         check("nothing is sent when there is nothing to confirm", store.requests.count("commands/execute") == 1)
         check("server stops again", server.stop(platform["stop"]))

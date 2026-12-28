@@ -4,7 +4,8 @@ on:
   pull_request:
   push:
     branches: [dev, master]
-    tags: ['v*']
+    # Not the tags of GitLab, such as velocity-v2.6.0
+    tags: ['v[0-9]*']
 
 permissions:
   contents: read

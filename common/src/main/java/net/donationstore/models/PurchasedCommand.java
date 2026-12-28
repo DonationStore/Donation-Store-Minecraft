@@ -4,6 +4,7 @@ import net.donationstore.enums.WebstoreMode;
 import net.donationstore.exception.RejectedCommandException;
 import net.donationstore.models.response.PaymentsResponse;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,7 +24,7 @@ public class PurchasedCommand {
     // UUID.fromString also accepts shorter groups
     private static final Pattern UUID_FORMAT = Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
 
-    public final int id;
+    public final String id;
     public final String command;
     public final boolean requireOnline;
     /** The player who has to be online. Null unless the command needs one and the webstore is in offline mode. */
@@ -31,7 +32,7 @@ public class PurchasedCommand {
     /** The player who has to be online. Null unless the command needs one and the webstore is in online mode. */
     public final UUID uuid;
 
-    private PurchasedCommand(int id, String command, boolean requireOnline, String username, UUID uuid) {
+    private PurchasedCommand(String id, String command, boolean requireOnline, String username, UUID uuid) {
         this.id = id;
         this.command = command;
         this.requireOnline = requireOnline;
@@ -43,7 +44,7 @@ public class PurchasedCommand {
      * Fills in the placeholders. Only the fields which the command uses are checked.
      */
     public static PurchasedCommand from(WebstoreMode mode, PaymentsResponse payment, Command command) throws RejectedCommandException {
-        if (command.id <= 0) {
+        if (!WebstoreId.isValid(command.id)) {
             throw new RejectedCommandException("it has no valid id");
         }
         if (command.requireOnline && mode == WebstoreMode.UNKNOWN) {
@@ -71,8 +72,10 @@ public class PurchasedCommand {
     }
 
     private static String getValue(String name, PaymentsResponse payment, Command command) throws RejectedCommandException {
-        if (payment.variables != null) {
-            for (Variable variable : payment.variables) {
+        // The list of the payment mixes the choices of all its packages, which can use the same name
+        List<Variable> variables = command.variables != null ? command.variables : payment.variables;
+        if (variables != null) {
+            for (Variable variable : variables) {
                 if (variable != null && name.equals(variable.identifier)) {
                     return checkValue(name, variable.choice);
                 }
@@ -91,8 +94,8 @@ public class PurchasedCommand {
             case "amount":
                 return checkValue(name, command.amount);
             case "packageId":
-                return checkValue(name, command.packageResponse == null || command.packageResponse.id <= 0
-                        ? null : Integer.toString(command.packageResponse.id));
+                return checkValue(name, command.packageResponse == null || !WebstoreId.isValid(command.packageResponse.id)
+                        ? null : command.packageResponse.id);
             case "packagePrice":
                 return checkValue(name, command.packageResponse == null ? null : command.packageResponse.price);
             case "packageName":

@@ -6,6 +6,7 @@ import net.donationstore.enums.WebstoreMode;
 import net.donationstore.exception.RejectedCommandException;
 import net.donationstore.models.Command;
 import net.donationstore.models.PurchasedCommand;
+import net.donationstore.models.WebstoreId;
 import net.donationstore.models.request.UpdateCommandExecutedRequest;
 import net.donationstore.models.response.PaymentsResponse;
 import net.donationstore.models.response.QueueResponse;
@@ -136,20 +137,22 @@ public class QueueRunner {
      * lists the command again after that, somebody asked to send it again and it has to run again.
      */
     private void forgetUnlistedCommands(QueueResponse queueResponse) throws IOException {
-        Map<Integer, Entry> entries = journal.entries();
+        Map<String, Entry> entries = journal.entries();
         if (queueResponse == null || queueResponse.payments == null) {
             return;
         }
 
         boolean malformed = false;
-        Set<Integer> listed = new HashSet<>();
+        Set<String> listed = new HashSet<>();
         for (PaymentsResponse payment : queueResponse.payments) {
             if (payment == null || payment.commands == null || payment.commands.contains(null)) {
                 malformed = true;
             }
             if (payment != null && payment.commands != null) {
                 for (Command command : payment.commands) {
-                    if (command != null) {
+                    if (command != null && !WebstoreId.isValid(command.id)) {
+                        malformed = true;
+                    } else if (command != null) {
                         listed.add(command.id);
                         // Another webstore can use the same command ID
                         entries.computeIfPresent(command.id, (id, entry) -> isSamePayment(entry, payment) ? entry : null);
@@ -195,6 +198,11 @@ public class QueueRunner {
             found.add("A command in the purchase queue is malformed. It was not run");
             return;
         }
+        if (!WebstoreId.isValid(command.id)) {
+            // The ID itself is not logged, because it can be anything
+            found.add("A command in the purchase queue has no valid id. It was not run");
+            return;
+        }
 
         try {
             Entry previous = journal.entries().get(command.id);
@@ -214,10 +222,10 @@ public class QueueRunner {
             claim(command, entry, previous);
             dispatch(purchasedCommand, entry);
         } catch (RejectedCommandException exception) {
-            found.add(String.format("Purchased command %d was not run, because %s. It stays in the webstore queue until that is fixed",
+            found.add(String.format("Purchased command %s was not run, because %s. It stays in the webstore queue until that is fixed",
                     command.id, exception.getMessage()));
         } catch (Exception exception) {
-            log(Level.WARNING, poll, "Could not run purchased command %d of payment %s: %s", command.id,
+            log(Level.WARNING, poll, "Could not run purchased command %s of payment %s: %s", command.id,
                     paymentId(payment), describe(exception));
         }
     }
@@ -226,7 +234,7 @@ public class QueueRunner {
         try {
             if (commandDispatcher.dispatch(command)) {
                 entry.state = State.SUCCEEDED;
-                log(Level.INFO, entry.poll, "Purchased command %d of payment %s was run (attempt %d)", command.id,
+                log(Level.INFO, entry.poll, "Purchased command %s of payment %s was run (attempt %d)", command.id,
                         entry.payment, entry.attempts);
             } else {
                 // Only the name of the command, because its arguments may hold details of the buyer
@@ -237,7 +245,7 @@ public class QueueRunner {
             // Also an Error, such as a missing class in the plugin of the command. The command did start.
             entry.state = State.FAILED;
             entry.reported = true;
-            log(Level.SEVERE, entry.poll, "Purchased command %d of payment %s failed (attempt %d) and will not be run again: %s",
+            log(Level.SEVERE, entry.poll, "Purchased command %s of payment %s failed (attempt %d) and will not be run again: %s",
                     command.id, entry.payment, entry.attempts, describe(throwable));
         }
     }
@@ -248,7 +256,7 @@ public class QueueRunner {
         }
         if (entry.state != State.SUCCEEDED && !entry.reported) {
             entry.reported = true;
-            log(Level.WARNING, poll, "Purchased command %d of payment %s needs your attention. %s in poll %s. See the README of the plugin.",
+            log(Level.WARNING, poll, "Purchased command %s of payment %s needs your attention. %s in poll %s. See the README of the plugin.",
                     command.id, entry.payment, entry.state == State.FAILED ? "It failed"
                             : "The server stopped while it was running", entry.poll);
         }
@@ -275,19 +283,19 @@ public class QueueRunner {
         if (entry.attempts >= MAX_ATTEMPTS) {
             entry.state = State.FAILED;
             entry.reported = true;
-            log(Level.SEVERE, entry.poll, "Purchased command %d of payment %s could not be run in %d attempts and will not be tried again: %s",
+            log(Level.SEVERE, entry.poll, "Purchased command %s of payment %s could not be run in %d attempts and will not be tried again: %s",
                     command.id, entry.payment, entry.attempts, reason);
             return;
         }
         long minutes = 1L << (entry.attempts - 1);
         entry.state = State.RETRY;
         entry.retryAt = clock.millis() + TimeUnit.MINUTES.toMillis(minutes);
-        log(Level.WARNING, entry.poll, "Purchased command %d of payment %s could not be run (attempt %d of %d). Next attempt in %d minute(s): %s",
+        log(Level.WARNING, entry.poll, "Purchased command %s of payment %s could not be run (attempt %d of %d). Next attempt in %d minute(s): %s",
                 command.id, entry.payment, entry.attempts, MAX_ATTEMPTS, minutes, reason);
     }
 
     private void acknowledge(CommandManager commandManager, String poll) throws Exception {
-        ArrayList<Integer> succeeded = succeededCommands();
+        ArrayList<String> succeeded = succeededCommands();
         unacknowledged = succeeded.size();
         if (succeeded.isEmpty()) {
             return;
@@ -300,8 +308,8 @@ public class QueueRunner {
         journal.save();
     }
 
-    private ArrayList<Integer> succeededCommands() throws IOException {
-        ArrayList<Integer> succeeded = new ArrayList<>();
+    private ArrayList<String> succeededCommands() throws IOException {
+        ArrayList<String> succeeded = new ArrayList<>();
         journal.entries().forEach((id, entry) -> {
             if (entry.state == State.SUCCEEDED) {
                 succeeded.add(id);

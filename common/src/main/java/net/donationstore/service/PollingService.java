@@ -29,8 +29,8 @@ import java.util.logging.Level;
  */
 public class PollingService {
 
-    /** The API has no version number of its own. This is the Donation Store release whose API the plugin uses. */
-    static final String PROTOCOL_VERSION = "2.5";
+    /** The API has no version number of its own. These are the Donation Store releases whose API the plugin uses. */
+    static final String PROTOCOL_VERSION = "2.5 and 2.6";
 
     // Gives the server time to finish starting
     private static final int START_DELAY = 20;

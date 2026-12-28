@@ -43,7 +43,7 @@ public class QueueTaskTest {
     @Before
     public void setup() {
         command = new Command();
-        command.id = 12;
+        command.id = "12";
         command.command = "alert hi";
         command.username = "Buyer";
         command.uuid = BUYER.toString();

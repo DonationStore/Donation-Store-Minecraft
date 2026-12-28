@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -75,7 +76,8 @@ public class QueueRunnerTest {
 
     private Object recordAcknowledgement(InvocationOnMock invocation) {
         dispatchedWhenAcknowledged = new ArrayList<>(dispatched);
-        acknowledged.add(new ArrayList<>(invocation.<UpdateCommandExecutedRequest>getArgument(0).getCommands()));
+        acknowledged.add(invocation.<UpdateCommandExecutedRequest>getArgument(0).getCommands().stream()
+                .map(Integer::valueOf).collect(Collectors.toList()));
         return null;
     }
 
@@ -90,7 +92,7 @@ public class QueueRunnerTest {
     }
 
     private boolean dispatch(PurchasedCommand command) {
-        return dispatched.add(command.id);
+        return dispatched.add(Integer.valueOf(command.id));
     }
 
     private void acknowledgementsFail() throws Exception {
@@ -112,7 +114,7 @@ public class QueueRunnerTest {
         queueResponse.webstore.webstoreType = webstoreType;
         for (int id : ids) {
             Command command = new Command();
-            command.id = id;
+            command.id = String.valueOf(id);
             command.command = "give " + id;
             PaymentsResponse payment = new PaymentsResponse();
             payment.meta.paymentId = "7";
@@ -191,8 +193,8 @@ public class QueueRunnerTest {
         given(commandManager.getCommands()).willReturn(queue("ON", 1, 2, 3), queue("ON", 2));
         List<Integer> started = new ArrayList<>();
         QueueRunner.CommandDispatcher commandDispatcher = command -> {
-            started.add(command.id);
-            if (command.id == 2) {
+            started.add(Integer.valueOf(command.id));
+            if (command.id.equals("2")) {
                 throw new NoClassDefFoundError("economy is down\nfake log line");
             }
             return true;

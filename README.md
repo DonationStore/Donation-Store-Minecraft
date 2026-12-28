@@ -34,6 +34,9 @@ variables `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `PLUGIN_RELEASE_TOKEN` and
 
 Sponge for Minecraft 1.12.2 (API 7) and Velocity 3.4 and older are no longer supported. Use an older release of the plugin for those.
 
+The plugins work with Donation Store 2.5, which uses numbers as IDs, and with 2.6, which uses UUIDs. Donation Store 2.6.0-beta5
+cannot send its purchase queue. Use 2.6.0-beta6 or later.
+
 #### Commands
 | Command                                            | Permission               | Who             |
 |----------------------------------------------------|--------------------------|-----------------|
@@ -117,7 +120,8 @@ before the webstore knows about it. It needs Python 3.9 or later.
 #### Purchased commands which are not run
 A purchased command is checked before it runs. It is rejected when:
 
-- its id, its text, or a value for one of its placeholders is missing
+- its id is not a positive whole number or a UUID
+- its text, or a value for one of its placeholders is missing
 - it contains a placeholder such as `{player}` which the webstore did not provide
 - the command is longer than 32500 characters, or a value is longer than 256
 - it contains a control character or a line break
@@ -149,6 +153,19 @@ The server log has a line with the command ID, the payment ID, the attempt and t
 ran or failed. A command which is `FAILED`, or which was interrupted by a crash, stays pending in the webstore and is
 reported again after each restart. To solve it, cancel the command in the webstore if the player did get the purchase. To
 run it again, cancel it, wait until the plugin has polled, and then reinstate it.
+
+##### Upgrading the webstore from 2.5 to 2.6
+The upgrade gives every pending command a new ID, so the plugin no longer recognises the commands in
+`purchase-queue.json`. A command which is `SUCCEEDED`, `DISPATCHING` or `FAILED` in that file at that moment runs again
+after the upgrade. Commands which are `RETRY`, or not in the file, never started and are safe. Do this on every game server:
+
+1. While the webstore is still on 2.5, wait until no command in the file is `SUCCEEDED`. The plugin removes such a command
+   when the webstore confirms it.
+2. For each command which is `DISPATCHING` or `FAILED`, check if the player got the purchase. If so, cancel the command in
+   the webstore. If not, you can leave it, and it runs again after the upgrade.
+3. Wait for the next poll, which removes the cancelled commands from the file. Then stop the game server.
+4. Check the file again. If it has a new command in one of the three states, start the server and repeat these steps.
+5. Upgrade the webstore, install version 2.6.1 or later of the plugin, and start the game server.
 
 Limitations:
 

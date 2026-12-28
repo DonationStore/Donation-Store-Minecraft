@@ -14,9 +14,9 @@ public class UpdateCommandExecutedRequestTest {
     public void gettersSettersTest() {
         // given
         updateCommandExecutedRequest = new UpdateCommandExecutedRequest();
-        ArrayList<Integer> commands = new ArrayList<>();
-        commands.add(1);
-        commands.add(2);
+        ArrayList<String> commands = new ArrayList<>();
+        commands.add("1");
+        commands.add("2");
         updateCommandExecutedRequest.setCommands(commands);
 
         // then

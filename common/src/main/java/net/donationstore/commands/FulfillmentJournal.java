@@ -49,7 +49,7 @@ class FulfillmentJournal {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final Path file;
-    private Map<Integer, Entry> entries;
+    private Map<String, Entry> entries;
     private byte[] saved;
 
     FulfillmentJournal(Path file) {
@@ -57,10 +57,10 @@ class FulfillmentJournal {
     }
 
     /** The entries by command ID. They are only read from disk the first time. */
-    Map<Integer, Entry> entries() throws IOException {
+    Map<String, Entry> entries() throws IOException {
         if (entries == null) {
             entries = Files.exists(file)
-                    ? OBJECT_MAPPER.readValue(Files.readAllBytes(file), new TypeReference<LinkedHashMap<Integer, Entry>>() {})
+                    ? OBJECT_MAPPER.readValue(Files.readAllBytes(file), new TypeReference<LinkedHashMap<String, Entry>>() {})
                     : new LinkedHashMap<>();
             saved = toJson();
         }
